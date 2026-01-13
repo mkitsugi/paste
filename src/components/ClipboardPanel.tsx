@@ -1,9 +1,8 @@
 import { useCallback, useRef, useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Lock } from 'lucide-react'
 import { SearchBar, SearchBarRef } from './SearchBar'
 import { AppFilter, AppFilterRef } from './AppFilter'
 import { CardList } from './CardList'
-import { SecretModePanel } from './SecretModePanel'
 import { useClipboard } from '@/hooks/useClipboard'
 import { cn } from '@/lib/utils'
 
@@ -407,11 +406,30 @@ export function ClipboardPanel() {
         'h-full flex flex-col smooth-corners-system p-2',
         'bg-transparent', // Liquid Glass効果を見せるため透明に
         'rounded-xl',
-        theme === 'dark' ? 'dark' : ''
+        'transition-all duration-300 ease-out',
+        theme === 'dark' ? 'dark' : '',
       )}
     >
       {/* ヘッダー */}
-      <div className="flex-shrink-0 p-1 flex items-center gap-2">
+      <div
+        className={cn(
+          'flex-shrink-0 p-1 flex items-center gap-2 rounded-lg transition-all duration-300',
+          isSecretMode && 'bg-purple-500/10'
+        )}
+      >
+        {/* シークレットモードバッジ */}
+        <div
+          className={cn(
+            'flex items-center gap-1.5 px-2 py-1 rounded-md bg-purple-600/90 text-white text-xs font-medium',
+            'transition-all duration-300 ease-out origin-left',
+            isSecretMode
+              ? 'opacity-100 scale-100 translate-x-0'
+              : 'opacity-0 scale-90 -translate-x-2 pointer-events-none w-0 px-0 overflow-hidden'
+          )}
+        >
+          <Lock className="w-3 h-3 flex-shrink-0" />
+          <span className="whitespace-nowrap">Secret Mode</span>
+        </div>
         <div className="flex-1">
           <SearchBar
             ref={searchBarRef}
@@ -445,7 +463,7 @@ export function ClipboardPanel() {
               className={cn(
                 'absolute inset-0 transition-all duration-300 ease-out',
                 isSecretMode
-                  ? 'opacity-0 -translate-y-4 pointer-events-none'
+                  ? 'opacity-0 -translate-y-3 pointer-events-none'
                   : 'opacity-100 translate-y-0'
               )}
             >
@@ -460,17 +478,16 @@ export function ClipboardPanel() {
                 hasFocus={focusArea === 'cards'}
               />
             </div>
-
             {/* シークレットモード */}
             <div
               className={cn(
                 'absolute inset-0 transition-all duration-300 ease-out',
                 isSecretMode
                   ? 'opacity-100 translate-y-0'
-                  : 'opacity-0 translate-y-4 pointer-events-none'
+                  : 'opacity-0 translate-y-3 pointer-events-none'
               )}
             >
-              <SecretModePanel
+              <CardList
                 items={filteredSecretItems}
                 selectedIndex={selectedIndex}
                 onSelect={setSelectedIndex}

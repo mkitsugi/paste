@@ -128,19 +128,21 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
   },
 
   setSearchQuery: (query) => {
-    const { items, selectedApp, showPinnedOnly } = get();
+    const { items, secretItems, selectedApp, showPinnedOnly } = get();
     set({
       searchQuery: query,
       filteredItems: filterItems(items, query, selectedApp, showPinnedOnly),
+      filteredSecretItems: filterItems(secretItems, query, selectedApp, showPinnedOnly),
       selectedIndex: 0,
     });
   },
 
   setSelectedApp: (app) => {
-    const { items, searchQuery, showPinnedOnly } = get();
+    const { items, secretItems, searchQuery, showPinnedOnly } = get();
     set({
       selectedApp: app,
       filteredItems: filterItems(items, searchQuery, app, showPinnedOnly),
+      filteredSecretItems: filterItems(secretItems, searchQuery, app, showPinnedOnly),
       selectedIndex: 0,
     });
   },
@@ -192,11 +194,12 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
   },
 
   toggleShowPinnedOnly: () => {
-    const { items, searchQuery, selectedApp, showPinnedOnly } = get();
+    const { items, secretItems, searchQuery, selectedApp, showPinnedOnly } = get();
     const newShowPinnedOnly = !showPinnedOnly;
     set({
       showPinnedOnly: newShowPinnedOnly,
       filteredItems: filterItems(items, searchQuery, selectedApp, newShowPinnedOnly),
+      filteredSecretItems: filterItems(secretItems, searchQuery, selectedApp, newShowPinnedOnly),
       selectedIndex: 0,
     });
   },
