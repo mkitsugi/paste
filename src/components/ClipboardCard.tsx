@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Pin, Trash2, AppWindow } from 'lucide-react'
+import { Pin, Trash2, AppWindow, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ClipboardItem } from '@/types/clipboard'
 import { useAppIcon } from '@/hooks/useAppIcon'
@@ -94,7 +94,9 @@ interface ClipboardCardProps {
   onSelect: () => void
   onPaste: () => void
   onTogglePin: () => void
+  onToggleSecret?: () => void
   onDelete: () => void
+  isSecretMode?: boolean
 }
 
 export const ClipboardCard = memo(function ClipboardCard({
@@ -104,7 +106,9 @@ export const ClipboardCard = memo(function ClipboardCard({
   onSelect,
   onPaste,
   onTogglePin,
+  onToggleSecret,
   onDelete,
+  isSecretMode = false,
 }: ClipboardCardProps) {
   const appIcon = useAppIcon(item.copiedFromApp)
   const dominantColor = useDominantColor(appIcon, item.copiedFromApp)
@@ -135,17 +139,30 @@ export const ClipboardCard = memo(function ClipboardCard({
     <div
       className={cn(
         'relative flex-shrink-0 w-58 h-full flex flex-col rounded-2xl border transition-all duration-150 smooth-corners-system',
-        'bg-card hover:bg-accent/50',
+        isSecretMode
+          ? 'bg-gray-900/80 hover:bg-gray-800/80 border-purple-500/30 hover:border-purple-400/50'
+          : 'bg-card hover:bg-accent/50',
         showSelectionRing
-          ? dominantColor
-            ? 'scale-105'
-            : 'border-primary ring-2 ring-primary/50 scale-105'
-          : 'border-border hover:border-primary/50'
+          ? isSecretMode
+            ? 'border-purple-400 ring-2 ring-purple-500/50 scale-105 -rotate-2'
+            : dominantColor
+              ? 'scale-105 -rotate-2 rounded-3xl'
+              : 'border-primary ring-2 ring-primary/50 scale-105 -rotate-2'
+          : isSecretMode
+            ? 'border-purple-500/30 hover:border-purple-400/50'
+            : 'border-border hover:border-primary/50',
       )}
-      style={selectedStyle}
+      style={isSecretMode ? undefined : selectedStyle}
       onClick={onSelect}
       onDoubleClick={onPaste}
     >
+      {/* ピンアイコン（カード外側右上） */}
+      {item.isPinned && (
+        <div className="absolute -top-1.5 -right-1.5 z-10 bg-rose-400 rounded-full p-1 shadow-md">
+          <Pin className="w-3 h-3 text-white rotate-45" />
+        </div>
+      )}
+
       {/* ヘッダー */}
       <div
         className={cn(
@@ -237,8 +254,9 @@ export const ClipboardCard = memo(function ClipboardCard({
       {/* ホバー時のアクションボタン */}
       <div
         className={cn(
-          'absolute inset-0 bg-background/80 backdrop-blur-sm rounded-2xl smooth-corners',
-          'flex items-center justify-center gap-2 opacity-0 hover:opacity-100 transition-opacity'
+          'absolute inset-0 backdrop-blur-sm rounded-2xl smooth-corners',
+          'flex items-center justify-center gap-2 opacity-0 hover:opacity-100 transition-opacity',
+          isSecretMode ? 'bg-gray-900/80' : 'bg-background/80'
         )}
       >
         <button
@@ -256,6 +274,23 @@ export const ClipboardCard = memo(function ClipboardCard({
         >
           <Pin className="w-4 h-4" />
         </button>
+        {onToggleSecret && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleSecret()
+            }}
+            className={cn(
+              'p-2 rounded-full transition-colors cursor-pointer',
+              item.isSecret
+                ? 'bg-purple-500 text-white'
+                : 'bg-muted hover:bg-muted/80 text-foreground'
+            )}
+            title={item.isSecret ? 'Remove from Secret' : 'Mark as Secret'}
+          >
+            <Lock className="w-4 h-4" />
+          </button>
+        )}
         <button
           onClick={(e) => {
             e.stopPropagation()

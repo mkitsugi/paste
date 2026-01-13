@@ -3,10 +3,11 @@ import { Loader2 } from 'lucide-react'
 import { SearchBar, SearchBarRef } from './SearchBar'
 import { AppFilter, AppFilterRef } from './AppFilter'
 import { CardList } from './CardList'
+import { SecretModePanel } from './SecretModePanel'
 import { useClipboard } from '@/hooks/useClipboard'
 import { cn } from '@/lib/utils'
 
-type FocusArea = 'cards' | 'search' | 'appFilter'
+type FocusArea = 'cards' | 'search' | 'pinFilter' | 'appFilter' | 'secretMode'
 
 export function ClipboardPanel() {
   const searchBarRef = useRef<SearchBarRef>(null)
@@ -19,19 +20,28 @@ export function ClipboardPanel() {
     selectedIndex,
     searchQuery,
     selectedApp,
+    showPinnedOnly,
     isLoading,
     theme,
+    isSecretMode,
+    filteredSecretItems,
     setSelectedIndex,
     selectNext,
     selectPrevious,
     selectByNumber,
     setSearchQuery,
     setSelectedApp,
+    toggleShowPinnedOnly,
     paste,
     pasteSelected,
     togglePin,
     deleteItem,
     closePanel,
+    openUrlSelected,
+    enterSecretMode,
+    exitSecretMode,
+    toggleSecret,
+    toggleSecretSelected,
   } = useClipboard()
 
   // 数字キーでの選択とペースト
@@ -51,7 +61,6 @@ export function ClipboardPanel() {
 
   // 検索バーにフォーカス
   const handleSearch = useCallback(async () => {
-    console.log('[RENDERER] handleSearch called, searchBarRef:', searchBarRef.current)
     // パネルをアクティブ化してからフォーカス
     await window.ipcRenderer.invoke('panel:activate')
     // 少し待ってからフォーカス（アクティブ化が完了するのを待つ）
@@ -67,11 +76,26 @@ export function ClipboardPanel() {
     setFocusArea('cards')
   }, [])
 
+  // ピンフィルターにフォーカス（フォーカス時に自動でフィルター適用）
+  const focusPinFilter = useCallback(() => {
+    searchBarRef.current?.blur()
+    if (!showPinnedOnly) {
+      toggleShowPinnedOnly()
+    }
+    setFocusArea('pinFilter')
+  }, [showPinnedOnly, toggleShowPinnedOnly])
+
   // アプリフィルターにフォーカス
   const focusAppFilter = useCallback(() => {
     searchBarRef.current?.blur()
     appFilterRef.current?.focus()
     setFocusArea('appFilter')
+  }, [])
+
+  // シークレットモードカードにフォーカス
+  const focusSecretMode = useCallback(() => {
+    searchBarRef.current?.blur()
+    setFocusArea('secretMode')
   }, [])
 
   // フォーカスエリアを取得
@@ -94,6 +118,31 @@ export function ClipboardPanel() {
   // アプリフィルターがかかっているか
   const hasAppFilter = useCallback(() => selectedApp !== null, [selectedApp])
 
+  // ピンフィルターがかかっているか
+  const hasPinFilter = useCallback(() => showPinnedOnly, [showPinnedOnly])
+
+  // 選択中のアイテムをピン留め
+  const togglePinSelected = useCallback(() => {
+    const item = filteredItems[selectedIndex]
+    if (item) {
+      togglePin(item.id)
+    }
+  }, [filteredItems, selectedIndex, togglePin])
+
+  // シークレットモードに入る
+  const handleEnterSecretMode = useCallback(async () => {
+    const success = await enterSecretMode()
+    if (success) {
+      setFocusArea('secretMode')
+    }
+  }, [enterSecretMode])
+
+  // シークレットモードから出る
+  const handleExitSecretMode = useCallback(() => {
+    exitSecretMode()
+    setFocusArea('cards')
+  }, [exitSecretMode])
+
   // 関数の最新参照を保持するref
   const handlersRef = useRef({
     handleNumber,
@@ -103,13 +152,23 @@ export function ClipboardPanel() {
     handleSearch,
     focusSearch: handleSearch,
     focusCards,
+    focusPinFilter,
     focusAppFilter,
+    focusSecretMode,
     getFocusArea,
+    getIsSecretMode: () => isSecretMode,
     nextAppIcon,
     prevAppIcon,
     closePanel,
     clearAppFilter,
     hasAppFilter,
+    hasPinFilter,
+    toggleShowPinnedOnly,
+    togglePinSelected,
+    openUrlSelected,
+    enterSecretMode: handleEnterSecretMode,
+    exitSecretMode: handleExitSecretMode,
+    toggleSecretSelected,
   })
 
   // 最新の関数参照を更新
@@ -122,13 +181,23 @@ export function ClipboardPanel() {
       handleSearch,
       focusSearch: handleSearch,
       focusCards,
+      focusPinFilter,
       focusAppFilter,
+      focusSecretMode,
       getFocusArea,
+      getIsSecretMode: () => isSecretMode,
       nextAppIcon,
       prevAppIcon,
       closePanel,
       clearAppFilter,
       hasAppFilter,
+      hasPinFilter,
+      toggleShowPinnedOnly,
+      togglePinSelected,
+      openUrlSelected,
+      enterSecretMode: handleEnterSecretMode,
+      exitSecretMode: handleExitSecretMode,
+      toggleSecretSelected,
     }
   })
 
@@ -138,11 +207,9 @@ export function ClipboardPanel() {
   useEffect(() => {
     // 既に登録済みならスキップ
     if (listenersRegistered.current) {
-      console.log('[RENDERER] Listeners already registered, skipping')
       return
     }
 
-    console.log('[RENDERER] Registering IPC listeners')
     listenersRegistered.current = true
 
     const handleShortcutNumber = (_event: any, num: number) => {
@@ -153,25 +220,36 @@ export function ClipboardPanel() {
       _event: any,
       direction: 'left' | 'right' | 'up' | 'down'
     ) => {
-      console.log('[RENDERER] Navigate received:', direction)
       const currentFocusArea = handlersRef.current.getFocusArea()
 
       switch (direction) {
         case 'left':
           if (currentFocusArea === 'appFilter') {
-            // アプリフィルターで左 -> 前のアプリ or 検索欄（フィルタ解除）
+            // アプリフィルターで左 -> 前のアプリ or ピンフィルターへ
             const hasPrevApp = handlersRef.current.prevAppIcon()
             if (!hasPrevApp) {
               handlersRef.current.clearAppFilter()
-              handlersRef.current.focusSearch()
+              handlersRef.current.focusPinFilter()
             }
+          } else if (currentFocusArea === 'pinFilter') {
+            // ピンフィルターで左 -> フィルター解除して検索欄
+            if (handlersRef.current.hasPinFilter()) {
+              handlersRef.current.toggleShowPinnedOnly()
+            }
+            handlersRef.current.focusSearch()
           } else if (currentFocusArea === 'cards') {
             handlersRef.current.selectPrevious()
           }
           break
         case 'right':
           if (currentFocusArea === 'search') {
-            // 検索欄で右 -> アプリフィルター
+            // 検索欄で右 -> ピンフィルター
+            handlersRef.current.focusPinFilter()
+          } else if (currentFocusArea === 'pinFilter') {
+            // ピンフィルターで右 -> フィルター解除してアプリフィルター
+            if (handlersRef.current.hasPinFilter()) {
+              handlersRef.current.toggleShowPinnedOnly()
+            }
             handlersRef.current.focusAppFilter()
           } else if (currentFocusArea === 'appFilter') {
             // アプリフィルターで右 -> 次のアプリ
@@ -181,30 +259,61 @@ export function ClipboardPanel() {
           }
           break
         case 'up':
-          if (currentFocusArea === 'cards') {
-            // カード一覧で上 -> アプリフィルタ中ならアプリフィルターへ、そうでなければ検索欄へ
+          if (currentFocusArea === 'secretMode') {
+            // シークレットモードで上 -> 検索バーにフォーカス（exitしない）
+            handlersRef.current.focusSearch()
+          } else if (currentFocusArea === 'search') {
+            // 検索バーで上
+            if (handlersRef.current.getIsSecretMode()) {
+              // シークレットモード中 -> 通常モードに戻る
+              handlersRef.current.exitSecretMode()
+            }
+            // 通常モードの検索バーでは何もしない
+          } else if (currentFocusArea === 'cards') {
+            // カード一覧で上 -> フィルタ状態によって遷移先を決定
             if (handlersRef.current.hasAppFilter()) {
               handlersRef.current.focusAppFilter()
+            } else if (handlersRef.current.hasPinFilter()) {
+              handlersRef.current.focusPinFilter()
             } else {
               handlersRef.current.focusSearch()
             }
           }
           break
         case 'down':
-          if (currentFocusArea === 'search' || currentFocusArea === 'appFilter') {
-            // 検索欄/アプリフィルターで下 -> カード一覧にフォーカス（フィルタは維持）
-            handlersRef.current.focusCards()
+          if (currentFocusArea === 'cards') {
+            // カード一覧で下 -> シークレットモードへ
+            handlersRef.current.enterSecretMode()
+          } else if (
+            currentFocusArea === 'search' ||
+            currentFocusArea === 'pinFilter' ||
+            currentFocusArea === 'appFilter'
+          ) {
+            // 検索欄/ピンフィルター/アプリフィルターで下
+            if (handlersRef.current.getIsSecretMode()) {
+              // シークレットモード中 -> シークレットカードに戻る
+              handlersRef.current.focusSecretMode()
+            } else {
+              // 通常モード -> カード一覧にフォーカス（フィルタは維持）
+              handlersRef.current.focusCards()
+            }
           }
           break
       }
     }
 
     const handleShortcutEnter = () => {
-      // 検索欄にフォーカスがある時は Enter でペーストしない
       const currentFocusArea = handlersRef.current.getFocusArea()
+      // 検索欄にフォーカスがある時は Enter でペーストしない
       if (currentFocusArea === 'search') {
         return
       }
+      // ピンフィルターにフォーカスがある時は Enter でカード一覧に移動
+      if (currentFocusArea === 'pinFilter') {
+        handlersRef.current.focusCards()
+        return
+      }
+      // シークレットモードでもペースト可能
       handlersRef.current.pasteSelected()
     }
 
@@ -214,12 +323,18 @@ export function ClipboardPanel() {
 
     const handleShortcutEscape = () => {
       const currentFocusArea = handlersRef.current.getFocusArea()
-      if (currentFocusArea === 'cards') {
+      if (currentFocusArea === 'secretMode') {
+        // シークレットモードでは通常モードに戻る
+        handlersRef.current.exitSecretMode()
+      } else if (currentFocusArea === 'cards') {
         // カードにフォーカスがある時はパネルを閉じる
         handlersRef.current.closePanel()
       } else if (currentFocusArea === 'appFilter') {
         // アプリフィルターにフォーカスがある時はフィルタ解除してカードに戻す
         handlersRef.current.clearAppFilter()
+        handlersRef.current.focusCards()
+      } else if (currentFocusArea === 'pinFilter') {
+        // ピンフィルターにフォーカスがある時はカードに戻す
         handlersRef.current.focusCards()
       } else {
         // 検索欄にフォーカスがある時はカードに戻す
@@ -227,20 +342,37 @@ export function ClipboardPanel() {
       }
     }
 
+    // sキーでシークレット
+    const handleShortcutSecret = () => {
+      const currentFocusArea = handlersRef.current.getFocusArea()
+      if (currentFocusArea === 'cards' || currentFocusArea === 'secretMode') {
+        handlersRef.current.toggleSecretSelected()
+      }
+    }
+
     // パネル表示時にフォーカスをカードに初期化
     const handlePanelShown = () => {
-      console.log('[RENDERER] Panel shown, resetting focus to cards')
       handlersRef.current.focusCards()
     }
 
     // ウィンドウ内でのCmd+F/Ctrl+Fをキャッチ
     const handleKeyDown = (e: KeyboardEvent) => {
-      console.log('[RENDERER] KeyDown:', e.key, 'meta:', e.metaKey, 'ctrl:', e.ctrlKey)
       if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
         e.preventDefault()
-        console.log('[RENDERER] Cmd+F detected, calling handleSearch')
         handlersRef.current.handleSearch()
       }
+    }
+
+    // pキーでピン留め（グローバルショートカットからのIPC）
+    const handleShortcutPin = () => {
+      if (handlersRef.current.getFocusArea() === 'cards') {
+        handlersRef.current.togglePinSelected()
+      }
+    }
+
+    // Cmd+EnterでURLをブラウザで開く
+    const handleShortcutOpenUrl = () => {
+      handlersRef.current.openUrlSelected()
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -250,9 +382,11 @@ export function ClipboardPanel() {
     window.ipcRenderer.on('shortcut:enter', handleShortcutEnter)
     window.ipcRenderer.on('shortcut:search', handleShortcutSearch)
     window.ipcRenderer.on('shortcut:escape', handleShortcutEscape)
+    window.ipcRenderer.on('shortcut:pin', handleShortcutPin)
+    window.ipcRenderer.on('shortcut:open-url', handleShortcutOpenUrl)
+    window.ipcRenderer.on('shortcut:secret', handleShortcutSecret)
 
     return () => {
-      console.log('[RENDERER] Unregistering IPC listeners')
       window.removeEventListener('keydown', handleKeyDown)
       window.ipcRenderer.off('panel:shown', handlePanelShown)
       window.ipcRenderer.off('shortcut:number', handleShortcutNumber)
@@ -260,6 +394,9 @@ export function ClipboardPanel() {
       window.ipcRenderer.off('shortcut:enter', handleShortcutEnter)
       window.ipcRenderer.off('shortcut:search', handleShortcutSearch)
       window.ipcRenderer.off('shortcut:escape', handleShortcutEscape)
+      window.ipcRenderer.off('shortcut:pin', handleShortcutPin)
+      window.ipcRenderer.off('shortcut:open-url', handleShortcutOpenUrl)
+      window.ipcRenderer.off('shortcut:secret', handleShortcutSecret)
       listenersRegistered.current = false
     }
   }, []) // 空の依存配列で一度だけ実行
@@ -281,6 +418,9 @@ export function ClipboardPanel() {
             value={searchQuery}
             onChange={setSearchQuery}
             placeholder="Search clipboard history..."
+            showPinnedOnly={showPinnedOnly}
+            onTogglePinnedOnly={toggleShowPinnedOnly}
+            pinFilterHasFocus={focusArea === 'pinFilter'}
           />
         </div>
         <AppFilter
@@ -293,21 +433,55 @@ export function ClipboardPanel() {
       </div>
 
       {/* コンテンツ */}
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 relative overflow-hidden -mx-4">
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
-          <CardList
-            items={filteredItems}
-            selectedIndex={selectedIndex}
-            onSelect={setSelectedIndex}
-            onPaste={paste}
-            onTogglePin={togglePin}
-            onDelete={deleteItem}
-            hasFocus={focusArea === 'cards'}
-          />
+          <>
+            {/* 通常モード */}
+            <div
+              className={cn(
+                'absolute inset-0 transition-all duration-300 ease-out',
+                isSecretMode
+                  ? 'opacity-0 -translate-y-4 pointer-events-none'
+                  : 'opacity-100 translate-y-0'
+              )}
+            >
+              <CardList
+                items={filteredItems}
+                selectedIndex={selectedIndex}
+                onSelect={setSelectedIndex}
+                onPaste={paste}
+                onTogglePin={togglePin}
+                onToggleSecret={toggleSecret}
+                onDelete={deleteItem}
+                hasFocus={focusArea === 'cards'}
+              />
+            </div>
+
+            {/* シークレットモード */}
+            <div
+              className={cn(
+                'absolute inset-0 transition-all duration-300 ease-out',
+                isSecretMode
+                  ? 'opacity-100 translate-y-0'
+                  : 'opacity-0 translate-y-4 pointer-events-none'
+              )}
+            >
+              <SecretModePanel
+                items={filteredSecretItems}
+                selectedIndex={selectedIndex}
+                onSelect={setSelectedIndex}
+                onPaste={paste}
+                onTogglePin={togglePin}
+                onToggleSecret={toggleSecret}
+                onDelete={deleteItem}
+                hasFocus={focusArea === 'secretMode'}
+              />
+            </div>
+          </>
         )}
       </div>
 

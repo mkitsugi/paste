@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export function initializeSchema(db: Database.Database): void {
   // クリップボード履歴テーブル
@@ -30,11 +30,19 @@ export function initializeSchema(db: Database.Database): void {
     // カラムが既に存在する場合は無視
   }
 
+  // マイグレーション: is_secret カラム追加 (v3)
+  try {
+    db.exec(`ALTER TABLE clipboard_items ADD COLUMN is_secret INTEGER DEFAULT 0`);
+  } catch {
+    // カラムが既に存在する場合は無視
+  }
+
   // インデックス作成
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_clipboard_created_at ON clipboard_items(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_clipboard_pinned ON clipboard_items(is_pinned);
     CREATE INDEX IF NOT EXISTS idx_clipboard_hash ON clipboard_items(hash);
+    CREATE INDEX IF NOT EXISTS idx_clipboard_secret ON clipboard_items(is_secret);
   `);
 
   // タグテーブル

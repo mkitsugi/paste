@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, systemPreferences } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, systemPreferences, shell } from 'electron';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,8 @@ import { clipboardRepository, tagRepository, settingsRepository } from './databa
 import { createPanelWindow, togglePanel, hidePanel, getPanelWindow, cleanupInputHook, activatePanel } from './window/panel';
 import { registerShortcut, unregisterAllShortcuts, updateShortcut, unregisterPanelShortcuts } from './shortcuts/index';
 import { clipboardMonitor } from './clipboard/monitor';
+import { createTray, destroyTray } from './tray/index';
+import { initSettingsWindow, showSettingsWindow } from './window/settings';
 import { pasteItemById } from './clipboard/paste';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +24,9 @@ export const RENDERER_DIST = path.join(process.env.APP_ROOT, 'dist');
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT, 'public') : RENDERER_DIST;
 
 let mainWindow: BrowserWindow | null = null;
+
+// シークレットモード認証セッション
+let secretModeSessionExpiry: number | null = null;
 
 function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -75,8 +80,55 @@ function setupIpcHandlers() {
   });
 
   // 履歴クリア
-  ipcMain.handle('clipboard:clear-history', () => {
-    clipboardRepository.clearHistory();
+  ipcMain.handle('clipboard:clear-history', (_, args?: { includeSecret?: boolean }) => {
+    if (args?.includeSecret) {
+      clipboardRepository.clearAllHistory();
+    } else {
+      clipboardRepository.clearHistory();
+    }
+  });
+
+  // シークレット履歴を取得
+  ipcMain.handle('clipboard:get-secret-history', (_, args?: { limit?: number; offset?: number }) => {
+    return clipboardRepository.getSecretHistory(args?.limit, args?.offset);
+  });
+
+  // シークレット検索
+  ipcMain.handle('clipboard:search-secret', (_, args: { query: string }) => {
+    return clipboardRepository.searchSecret(args.query);
+  });
+
+  // シークレット状態トグル
+  ipcMain.handle('clipboard:toggle-secret', (_, args: { id: string }) => {
+    return clipboardRepository.toggleSecret(args.id);
+  });
+
+  // Touch ID / システムパスワード認証
+  ipcMain.handle('auth:prompt-touchid', async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await systemPreferences.promptTouchID('シークレットモードにアクセス');
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: (error as Error).message };
+    }
+  });
+
+  // 認証セッション状態チェック
+  ipcMain.handle('auth:check-session', (): boolean => {
+    if (!secretModeSessionExpiry) return false;
+    return Date.now() < secretModeSessionExpiry;
+  });
+
+  // 認証セッション開始
+  ipcMain.handle('auth:start-session', (_, timeout: number): boolean => {
+    secretModeSessionExpiry = Date.now() + timeout;
+    return true;
+  });
+
+  // 認証セッション終了
+  ipcMain.handle('auth:end-session', (): boolean => {
+    secretModeSessionExpiry = null;
+    return true;
   });
 
   // タグ関連
@@ -137,6 +189,35 @@ function setupIpcHandlers() {
     activatePanel();
   });
 
+  // URLをブラウザで開く（コピー元のブラウザで開く）
+  const execAsync = promisify(exec);
+  const browserApps = ['chrome', 'safari', 'firefox', 'edge', 'arc', 'brave', 'opera', 'vivaldi'];
+
+  ipcMain.handle('clipboard:open-url', async (_, args: { url: string; copiedFromApp?: string }) => {
+    const { url, copiedFromApp } = args;
+    if (!url) return;
+
+    hidePanel();
+    unregisterPanelShortcuts();
+
+    // コピー元がブラウザかどうか判定
+    const lowerApp = copiedFromApp?.toLowerCase() || '';
+    const isBrowser = browserApps.some(browser => lowerApp.includes(browser));
+
+    if (isBrowser && copiedFromApp) {
+      // コピー元のブラウザで開く
+      try {
+        await execAsync(`open -a "${copiedFromApp}" "${url}"`);
+      } catch {
+        // 失敗したらデフォルトブラウザで開く
+        shell.openExternal(url);
+      }
+    } else {
+      // デフォルトブラウザで開く
+      shell.openExternal(url);
+    }
+  });
+
   // テーマ取得
   ipcMain.handle('app:get-theme', () => {
     return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
@@ -144,9 +225,8 @@ function setupIpcHandlers() {
 
   // アプリアイコン取得
   const appIconCache = new Map<string, string | null>();
-  const execAsync = promisify(exec);
 
-  async function findAppPath(appName: string): Promise<string | null> {
+  function findAppPath(appName: string): string | null {
     // 検索するディレクトリ
     const searchDirs = [
       '/Applications',
@@ -155,29 +235,27 @@ function setupIpcHandlers() {
       `${process.env.HOME}/Applications`
     ];
 
-    // まず完全一致を試す
+    // まず完全一致を試す（fs.existsSyncはexecより軽い）
     for (const dir of searchDirs) {
       const exactPath = `${dir}/${appName}.app`;
-      try {
-        const { stdout } = await execAsync(`test -d "${exactPath}" && echo "${exactPath}"`);
-        if (stdout.trim()) return stdout.trim();
-      } catch {
-        // 存在しない
+      if (fs.existsSync(exactPath)) {
+        return exactPath;
       }
     }
 
-    // 部分一致で検索（lsとgrepを使用）
+    // 部分一致で検索（readdirSyncを使用、execより軽い）
+    const lowerAppName = appName.toLowerCase();
     for (const dir of searchDirs) {
       try {
-        const { stdout } = await execAsync(
-          `ls -1 "${dir}" 2>/dev/null | grep -i "${appName}" | head -1`
+        const entries = fs.readdirSync(dir);
+        const match = entries.find(entry =>
+          entry.toLowerCase().includes(lowerAppName) && entry.endsWith('.app')
         );
-        const match = stdout.trim();
         if (match) {
           return `${dir}/${match}`;
         }
       } catch {
-        // 見つからない
+        // ディレクトリが存在しない場合など
       }
     }
 
@@ -232,7 +310,7 @@ function setupIpcHandlers() {
     }
 
     try {
-      const appPath = await findAppPath(appName);
+      const appPath = findAppPath(appName);
 
       if (!appPath) {
         appIconCache.set(appName, null);
@@ -243,7 +321,6 @@ function setupIpcHandlers() {
       const dataUrl = await getAppIconFromIcns(appPath, appName);
 
       if (dataUrl) {
-        console.log('[app:get-icon] Got icon for:', appName);
         appIconCache.set(appName, dataUrl);
         return dataUrl;
       }
@@ -294,6 +371,25 @@ async function initialize() {
     },
   });
 
+  // 設定ウィンドウを初期化
+  initSettingsWindow({
+    preloadPath: path.join(__dirname, 'preload.mjs'),
+    devServerUrl: VITE_DEV_SERVER_URL,
+    rendererDist: RENDERER_DIST,
+  });
+
+  // トレイアイコンを作成
+  console.log('[Main] Creating tray...');
+  try {
+    createTray({
+      onShowPanel: togglePanel,
+      onShowSettings: showSettingsWindow,
+    });
+    console.log('[Main] Tray created');
+  } catch (error) {
+    console.error('[Main] Failed to create tray:', error);
+  }
+
   // グローバルショートカットを登録
   registerShortcut(settings.globalShortcut);
 
@@ -319,14 +415,8 @@ async function initialize() {
 
   // アクセシビリティ権限のチェック（ペースト機能に必要）
   if (process.platform === 'darwin') {
-    const trusted = systemPreferences.isTrustedAccessibilityClient(false);
-    if (!trusted) {
-      console.log('Accessibility permission is required for paste functionality.');
-      console.log('Please grant permission in System Preferences > Security & Privacy > Privacy > Accessibility');
-    }
+    systemPreferences.isTrustedAccessibilityClient(false);
   }
-
-  console.log('Pastit initialized successfully');
 }
 
 // アプリがバックグラウンドになった時（別アプリがアクティブになった時）
@@ -340,6 +430,7 @@ app.on('will-quit', () => {
   if (app.isReady()) {
     unregisterAllShortcuts();
   }
+  destroyTray();
   cleanupInputHook();
   clipboardMonitor.stop();
   closeDatabase();
@@ -386,7 +477,7 @@ if (!gotTheLock) {
 
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5秒タイムアウト
+        const timeoutId = setTimeout(() => controller.abort(), 2000); // 2秒タイムアウト（5秒は長すぎて重くなる）
 
         const response = await fetch(url, {
           signal: controller.signal,
@@ -437,16 +528,12 @@ if (!gotTheLock) {
 
     // 画像ファイルをBase64で取得するIPC
     ipcMain.handle('image:get-base64', (_, args: { imagePath: string }): string | null => {
-      console.log('[image:get-base64] Called with args:', args);
       const { imagePath } = args;
       if (!imagePath || !fs.existsSync(imagePath)) {
-        console.log('[image:get-base64] File not found:', imagePath);
         return null;
       }
       try {
-        console.log('[image:get-base64] Reading file...');
         const data = fs.readFileSync(imagePath);
-        console.log('[image:get-base64] File read, size:', data.length);
         const ext = path.extname(imagePath).toLowerCase();
         const mimeTypes: Record<string, string> = {
           '.png': 'image/png',
@@ -457,12 +544,8 @@ if (!gotTheLock) {
         };
         const mimeType = mimeTypes[ext] || 'image/png';
         const base64 = data.toString('base64');
-        console.log('[image:get-base64] Base64 length:', base64.length);
-        const result = `data:${mimeType};base64,${base64}`;
-        console.log('[image:get-base64] Returning result, length:', result.length);
-        return result;
-      } catch (error) {
-        console.error('[image:get-base64] Failed to read:', imagePath, error);
+        return `data:${mimeType};base64,${base64}`;
+      } catch {
         return null;
       }
     });

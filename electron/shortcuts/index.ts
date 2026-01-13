@@ -26,6 +26,9 @@ const PANEL_SHORTCUTS = {
   navigationVertical: ['Up', 'Down'],
   actions: ['Return', 'Escape'],
   search: 'CommandOrControl+F',
+  pin: 'p',
+  secret: 's',
+  openUrl: 'CommandOrControl+Return',
   closeOnOtherApp: [] as string[],
 };
 
@@ -50,9 +53,6 @@ export function registerShortcut(shortcut: string = 'F1'): boolean {
 
   if (success) {
     currentShortcut = shortcut;
-    console.log(`Global shortcut registered: ${shortcut}`);
-  } else {
-    console.error(`Failed to register shortcut: ${shortcut}`);
   }
 
   return success;
@@ -80,19 +80,15 @@ function registerPanelShortcuts(): void {
   // ナビゲーション (←→) - スロットル付き
   globalShortcut.register('Left', () => {
     const now = Date.now();
-    console.log('[SHORTCUT] Left pressed, time since last:', now - lastNavigateTime);
     if (now - lastNavigateTime >= NAVIGATE_THROTTLE) {
       lastNavigateTime = now;
-      console.log('[SHORTCUT] Sending navigate left');
       safeSend(panel, 'shortcut:navigate', 'left');
     }
   });
   globalShortcut.register('Right', () => {
     const now = Date.now();
-    console.log('[SHORTCUT] Right pressed, time since last:', now - lastNavigateTime);
     if (now - lastNavigateTime >= NAVIGATE_THROTTLE) {
       lastNavigateTime = now;
-      console.log('[SHORTCUT] Sending navigate right');
       safeSend(panel, 'shortcut:navigate', 'right');
     }
   });
@@ -100,19 +96,15 @@ function registerPanelShortcuts(): void {
   // ナビゲーション (↑↓) - スロットル付き
   globalShortcut.register('Up', () => {
     const now = Date.now();
-    console.log('[SHORTCUT] Up pressed, time since last:', now - lastNavigateTime);
     if (now - lastNavigateTime >= NAVIGATE_THROTTLE) {
       lastNavigateTime = now;
-      console.log('[SHORTCUT] Sending navigate up');
       safeSend(panel, 'shortcut:navigate', 'up');
     }
   });
   globalShortcut.register('Down', () => {
     const now = Date.now();
-    console.log('[SHORTCUT] Down pressed, time since last:', now - lastNavigateTime);
     if (now - lastNavigateTime >= NAVIGATE_THROTTLE) {
       lastNavigateTime = now;
-      console.log('[SHORTCUT] Sending navigate down');
       safeSend(panel, 'shortcut:navigate', 'down');
     }
   });
@@ -135,8 +127,23 @@ function registerPanelShortcuts(): void {
     safeSend(panel, 'shortcut:search');
   });
 
+  // p (ピン留め)
+  globalShortcut.register(PANEL_SHORTCUTS.pin, () => {
+    safeSend(panel, 'shortcut:pin');
+  });
+
+  // s (シークレット)
+  globalShortcut.register(PANEL_SHORTCUTS.secret, () => {
+    safeSend(panel, 'shortcut:secret');
+  });
+
+  // Cmd+Enter (URLをブラウザで開く)
+  globalShortcut.register(PANEL_SHORTCUTS.openUrl, () => {
+    safeSend(panel, 'shortcut:open-url');
+    unregisterPanelShortcuts();
+  });
+
   panelShortcutsRegistered = true;
-  console.log('Panel shortcuts registered');
 }
 
 // パネル表示中のショートカットを解除
@@ -156,12 +163,14 @@ export function unregisterPanelShortcuts(): void {
     globalShortcut.unregister(key);
   });
   globalShortcut.unregister(PANEL_SHORTCUTS.search);
+  globalShortcut.unregister(PANEL_SHORTCUTS.pin);
+  globalShortcut.unregister(PANEL_SHORTCUTS.secret);
+  globalShortcut.unregister(PANEL_SHORTCUTS.openUrl);
   PANEL_SHORTCUTS.closeOnOtherApp.forEach((shortcut) => {
     globalShortcut.unregister(shortcut);
   });
 
   panelShortcutsRegistered = false;
-  console.log('Panel shortcuts unregistered');
 }
 
 export function unregisterShortcuts(): void {

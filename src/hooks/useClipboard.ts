@@ -1,21 +1,28 @@
 import { useEffect, useCallback } from 'react';
 import { useClipboardStore } from '../stores/clipboardStore';
 import type { ClipboardItem, Settings } from '../types/clipboard';
+import { isUrl } from './useOgpImage';
 
 // IPC呼び出し用のヘルパー
 const ipc = {
   getHistory: (args?: { limit?: number; offset?: number }) =>
     window.ipcRenderer.invoke('clipboard:get-history', args),
+  getSecretHistory: (args?: { limit?: number; offset?: number }) =>
+    window.ipcRenderer.invoke('clipboard:get-secret-history', args),
   search: (query: string) =>
     window.ipcRenderer.invoke('clipboard:search', { query }),
+  searchSecret: (query: string) =>
+    window.ipcRenderer.invoke('clipboard:search-secret', { query }),
   paste: (id: string) =>
     window.ipcRenderer.invoke('clipboard:paste', { id }),
   delete: (id: string) =>
     window.ipcRenderer.invoke('clipboard:delete', { id }),
   togglePin: (id: string) =>
     window.ipcRenderer.invoke('clipboard:toggle-pin', { id }),
-  clearHistory: () =>
-    window.ipcRenderer.invoke('clipboard:clear-history'),
+  toggleSecret: (id: string) =>
+    window.ipcRenderer.invoke('clipboard:toggle-secret', { id }),
+  clearHistory: (includeSecret?: boolean) =>
+    window.ipcRenderer.invoke('clipboard:clear-history', { includeSecret }),
   getSettings: () =>
     window.ipcRenderer.invoke('settings:get'),
   updateSettings: (updates: Partial<Settings>) =>
@@ -24,6 +31,17 @@ const ipc = {
     window.ipcRenderer.invoke('panel:close'),
   getTheme: () =>
     window.ipcRenderer.invoke('app:get-theme'),
+  openUrl: (url: string, copiedFromApp?: string) =>
+    window.ipcRenderer.invoke('clipboard:open-url', { url, copiedFromApp }),
+  // 認証関連
+  promptTouchID: () =>
+    window.ipcRenderer.invoke('auth:prompt-touchid') as Promise<{ success: boolean; error?: string }>,
+  checkAuthSession: () =>
+    window.ipcRenderer.invoke('auth:check-session') as Promise<boolean>,
+  startAuthSession: (timeout: number) =>
+    window.ipcRenderer.invoke('auth:start-session', timeout),
+  endAuthSession: () =>
+    window.ipcRenderer.invoke('auth:end-session'),
 };
 
 export function useClipboard() {
@@ -33,9 +51,13 @@ export function useClipboard() {
     selectedIndex,
     searchQuery,
     selectedApp,
+    showPinnedOnly,
     settings,
     isLoading,
     theme,
+    isSecretMode,
+    secretItems,
+    filteredSecretItems,
     setItems,
     addItem,
     removeItem,
@@ -47,9 +69,13 @@ export function useClipboard() {
     selectPrevious,
     selectByNumber,
     togglePin: togglePinState,
+    toggleShowPinnedOnly,
     setSettings,
     setTheme,
     setLoading,
+    setSecretMode,
+    setSecretItems,
+    toggleItemSecret,
   } = useClipboardStore();
 
   // 初期データの読み込み
@@ -116,11 +142,12 @@ export function useClipboard() {
 
   // 選択中のアイテムをペースト
   const pasteSelected = useCallback(async () => {
-    const item = filteredItems[selectedIndex];
+    const currentItems = isSecretMode ? filteredSecretItems : filteredItems;
+    const item = currentItems[selectedIndex];
     if (item) {
       await paste(item.id);
     }
-  }, [filteredItems, selectedIndex, paste]);
+  }, [filteredItems, filteredSecretItems, selectedIndex, paste, isSecretMode]);
 
   // 削除
   const deleteItem = useCallback(async (id: string) => {
@@ -160,6 +187,79 @@ export function useClipboard() {
     await ipc.closePanel();
   }, []);
 
+  // URLをブラウザで開く
+  const openUrlSelected = useCallback(async () => {
+    const currentItems = isSecretMode ? filteredSecretItems : filteredItems;
+    const item = currentItems[selectedIndex];
+    if (item && item.contentType === 'text' && item.textContent && isUrl(item.textContent)) {
+      await ipc.openUrl(item.textContent, item.copiedFromApp);
+    }
+  }, [filteredItems, filteredSecretItems, selectedIndex, isSecretMode]);
+
+  // シークレットモード認証
+  const authenticateSecretMode = useCallback(async (): Promise<boolean> => {
+    try {
+      // セッションチェック
+      const isAuthenticated = await ipc.checkAuthSession();
+      if (isAuthenticated) return true;
+
+      // Touch ID認証
+      const result = await ipc.promptTouchID();
+      if (result.success) {
+        // セッション開始
+        const sessionTimeout = settings?.secretModeSessionTimeout || 300000;
+        await ipc.startAuthSession(sessionTimeout);
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error('Authentication failed:', error);
+      return false;
+    }
+  }, [settings]);
+
+  // シークレットモードに入る
+  const enterSecretMode = useCallback(async (): Promise<boolean> => {
+    const authenticated = await authenticateSecretMode();
+    if (!authenticated) return false;
+
+    try {
+      const secretHistory = await ipc.getSecretHistory();
+      setSecretItems(secretHistory);
+      setSecretMode(true);
+      return true;
+    } catch (error) {
+      console.error('Failed to enter secret mode:', error);
+      return false;
+    }
+  }, [authenticateSecretMode, setSecretItems, setSecretMode]);
+
+  // シークレットモードから出る
+  const exitSecretMode = useCallback(() => {
+    setSecretMode(false);
+  }, [setSecretMode]);
+
+  // シークレットフラグトグル
+  const toggleSecret = useCallback(async (id: string) => {
+    try {
+      const updated = await ipc.toggleSecret(id);
+      if (updated) {
+        toggleItemSecret(id);
+      }
+    } catch (error) {
+      console.error('Failed to toggle secret:', error);
+    }
+  }, [toggleItemSecret]);
+
+  // 選択中アイテムのシークレットトグル
+  const toggleSecretSelected = useCallback(async () => {
+    const currentItems = isSecretMode ? filteredSecretItems : filteredItems;
+    const item = currentItems[selectedIndex];
+    if (item) {
+      await toggleSecret(item.id);
+    }
+  }, [filteredItems, filteredSecretItems, selectedIndex, isSecretMode, toggleSecret]);
+
   // 設定更新
   const updateSettings = useCallback(async (updates: Partial<Settings>) => {
     try {
@@ -187,9 +287,15 @@ export function useClipboard() {
     selectedIndex,
     searchQuery,
     selectedApp,
+    showPinnedOnly,
     settings,
     isLoading,
     theme,
+
+    // シークレットモード状態
+    isSecretMode,
+    secretItems,
+    filteredSecretItems,
 
     // 選択関連
     setSelectedIndex,
@@ -200,6 +306,7 @@ export function useClipboard() {
     // 検索・フィルター
     setSearchQuery,
     setSelectedApp,
+    toggleShowPinnedOnly,
 
     // アクション
     paste,
@@ -209,5 +316,12 @@ export function useClipboard() {
     clearHistory,
     closePanel,
     updateSettings,
+    openUrlSelected,
+
+    // シークレットモードアクション
+    enterSecretMode,
+    exitSecretMode,
+    toggleSecret,
+    toggleSecretSelected,
   };
 }

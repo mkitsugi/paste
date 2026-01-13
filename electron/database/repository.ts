@@ -15,6 +15,7 @@ export interface ClipboardItem {
   previewText: string;
   hash: string;
   isPinned: boolean;
+  isSecret: boolean;
   copiedFromApp?: string;
   createdAt: string;
   lastUsedAt: string;
@@ -35,6 +36,8 @@ export interface Settings {
   maxHistoryItems: number;
   pollingInterval: number;
   theme: 'system' | 'light' | 'dark';
+  secretModeSessionTimeout: number;
+  secretModeAutoDetectApps: string[];
 }
 
 // DBの行からClipboardItemへの変換
@@ -50,6 +53,7 @@ function rowToClipboardItem(row: any, tags: Tag[] = []): ClipboardItem {
     previewText: row.preview_text || '',
     hash: row.hash,
     isPinned: row.is_pinned === 1,
+    isSecret: row.is_secret === 1,
     copiedFromApp: row.copied_from_app || undefined,
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
@@ -60,11 +64,12 @@ function rowToClipboardItem(row: any, tags: Tag[] = []): ClipboardItem {
 
 // ClipboardItem Repository
 export const clipboardRepository = {
-  // 履歴を取得
+  // 履歴を取得（シークレット除外）
   getHistory(limit: number = 200, offset: number = 0): ClipboardItem[] {
     const db = getDatabase();
     const rows = db.prepare(`
       SELECT * FROM clipboard_items
+      WHERE is_secret = 0
       ORDER BY is_pinned DESC, last_used_at DESC
       LIMIT ? OFFSET ?
     `).all(limit, offset) as any[];
@@ -75,13 +80,45 @@ export const clipboardRepository = {
     });
   },
 
-  // 検索
+  // シークレット履歴を取得
+  getSecretHistory(limit: number = 200, offset: number = 0): ClipboardItem[] {
+    const db = getDatabase();
+    const rows = db.prepare(`
+      SELECT * FROM clipboard_items
+      WHERE is_secret = 1
+      ORDER BY is_pinned DESC, last_used_at DESC
+      LIMIT ? OFFSET ?
+    `).all(limit, offset) as any[];
+
+    return rows.map(row => {
+      const tags = this.getTagsForItem(row.id);
+      return rowToClipboardItem(row, tags);
+    });
+  },
+
+  // 検索（シークレット除外）
   search(query: string): ClipboardItem[] {
     const db = getDatabase();
     const searchPattern = `%${query}%`;
     const rows = db.prepare(`
       SELECT * FROM clipboard_items
-      WHERE preview_text LIKE ?
+      WHERE preview_text LIKE ? AND is_secret = 0
+      ORDER BY is_pinned DESC, last_used_at DESC
+    `).all(searchPattern) as any[];
+
+    return rows.map(row => {
+      const tags = this.getTagsForItem(row.id);
+      return rowToClipboardItem(row, tags);
+    });
+  },
+
+  // シークレット検索
+  searchSecret(query: string): ClipboardItem[] {
+    const db = getDatabase();
+    const searchPattern = `%${query}%`;
+    const rows = db.prepare(`
+      SELECT * FROM clipboard_items
+      WHERE preview_text LIKE ? AND is_secret = 1
       ORDER BY is_pinned DESC, last_used_at DESC
     `).all(searchPattern) as any[];
 
@@ -120,9 +157,9 @@ export const clipboardRepository = {
     db.prepare(`
       INSERT INTO clipboard_items (
         id, content_type, text_content, html_content, rtf_content,
-        image_path, file_paths, preview_text, hash, is_pinned,
+        image_path, file_paths, preview_text, hash, is_pinned, is_secret,
         copied_from_app, created_at, last_used_at, original_file_path
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       item.contentType,
@@ -134,6 +171,7 @@ export const clipboardRepository = {
       item.previewText,
       item.hash,
       item.isPinned ? 1 : 0,
+      item.isSecret ? 1 : 0,
       item.copiedFromApp || null,
       now,
       now,
@@ -168,6 +206,18 @@ export const clipboardRepository = {
     return { ...item, isPinned: !item.isPinned };
   },
 
+  // シークレット状態を切り替え
+  toggleSecret(id: string): ClipboardItem | null {
+    const db = getDatabase();
+    const item = this.getById(id);
+    if (!item) return null;
+
+    const newSecret = item.isSecret ? 0 : 1;
+    db.prepare('UPDATE clipboard_items SET is_secret = ? WHERE id = ?').run(newSecret, id);
+
+    return { ...item, isSecret: !item.isSecret };
+  },
+
   // 削除
   delete(id: string): void {
     const db = getDatabase();
@@ -188,8 +238,14 @@ export const clipboardRepository = {
     `).run(maxItems);
   },
 
-  // 全履歴をクリア（ピン以外）
+  // 全履歴をクリア（ピン以外、シークレット除外）
   clearHistory(): void {
+    const db = getDatabase();
+    db.prepare('DELETE FROM clipboard_items WHERE is_pinned = 0 AND is_secret = 0').run();
+  },
+
+  // シークレットを含む全履歴をクリア（ピン以外）
+  clearAllHistory(): void {
     const db = getDatabase();
     db.prepare('DELETE FROM clipboard_items WHERE is_pinned = 0').run();
   },
@@ -271,6 +327,8 @@ export const settingsRepository = {
     maxHistoryItems: 200,
     pollingInterval: 200,
     theme: 'system' as const,
+    secretModeSessionTimeout: 300000, // 5分
+    secretModeAutoDetectApps: ['1Password', 'Bitwarden', 'LastPass', 'Dashlane', 'KeePassXC'],
   },
 
   // 設定を取得
@@ -296,6 +354,16 @@ export const settingsRepository = {
           break;
         case 'theme':
           settings.theme = row.value as Settings['theme'];
+          break;
+        case 'secretModeSessionTimeout':
+          settings.secretModeSessionTimeout = parseInt(row.value, 10);
+          break;
+        case 'secretModeAutoDetectApps':
+          try {
+            settings.secretModeAutoDetectApps = JSON.parse(row.value);
+          } catch {
+            settings.secretModeAutoDetectApps = this.defaults.secretModeAutoDetectApps;
+          }
           break;
       }
     }
@@ -332,6 +400,12 @@ export const settingsRepository = {
     }
     if (updates.theme !== undefined) {
       entries.push(['theme', updates.theme]);
+    }
+    if (updates.secretModeSessionTimeout !== undefined) {
+      entries.push(['secretModeSessionTimeout', String(updates.secretModeSessionTimeout)]);
+    }
+    if (updates.secretModeAutoDetectApps !== undefined) {
+      entries.push(['secretModeAutoDetectApps', JSON.stringify(updates.secretModeAutoDetectApps)]);
     }
 
     updateMany(entries);

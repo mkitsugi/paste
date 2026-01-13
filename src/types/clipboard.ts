@@ -18,6 +18,7 @@ export interface ClipboardItem {
   previewText: string;
   hash: string;
   isPinned: boolean;
+  isSecret: boolean;
   copiedFromApp?: string;
   createdAt: string;
   lastUsedAt: string;
@@ -31,4 +32,6 @@ export interface Settings {
   maxHistoryItems: number;
   pollingInterval: number;
   theme: 'system' | 'light' | 'dark';
+  secretModeSessionTimeout: number;
+  secretModeAutoDetectApps: string[];
 }

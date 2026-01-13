@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { ClipboardCard } from './ClipboardCard'
 import type { ClipboardItem } from '@/types/clipboard'
 
@@ -8,9 +9,16 @@ interface CardListProps {
   onSelect: (index: number) => void
   onPaste: (id: string) => void
   onTogglePin: (id: string) => void
+  onToggleSecret?: (id: string) => void
   onDelete: (id: string) => void
   hasFocus?: boolean
 }
+
+// カードの幅（w-58 = 232px）+ gap（16px）
+const CARD_WIDTH = 232
+const GAP = 16
+const PADDING_LEFT = 24 // 左のパディング
+const PADDING_RIGHT = 8 // 右のパディング
 
 export function CardList({
   items,
@@ -18,23 +26,29 @@ export function CardList({
   onSelect,
   onPaste,
   onTogglePin,
+  onToggleSecret,
   onDelete,
   hasFocus = true,
 }: CardListProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const cardRefs = useRef<Map<number, HTMLDivElement>>(new Map())
+
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => CARD_WIDTH + GAP,
+    horizontal: true,
+    overscan: 3, // 画面外に3枚分余分にレンダリング
+  })
 
   // 選択が変わったら自動スクロール
   useEffect(() => {
-    const card = cardRefs.current.get(selectedIndex)
-    if (card && scrollRef.current) {
-      card.scrollIntoView({
+    if (items.length > 0) {
+      virtualizer.scrollToIndex(selectedIndex, {
+        align: 'center',
         behavior: 'smooth',
-        block: 'nearest',
-        inline: 'center',
       })
     }
-  }, [selectedIndex])
+  }, [selectedIndex, virtualizer, items.length])
 
   if (items.length === 0) {
     return (
@@ -46,35 +60,45 @@ export function CardList({
 
   return (
     <div
-      className="h-full overflow-x-auto overflow-y-hidden scrollbar-hide -mx-2 w-[calc(100%+16px)]"
+      className="h-full overflow-x-auto overflow-y-hidden scrollbar-hide"
       ref={scrollRef}
     >
-      <div className="flex gap-4 py-4 h-full">
-        <div className="w-2 flex-shrink-0" /> {/* 左スペーサー */}
-        {items.map((item, index) => (
-          <div
-            key={item.id}
-            className="h-full flex-shrink-0"
-            ref={(el) => {
-              if (el) {
-                cardRefs.current.set(index, el)
-              } else {
-                cardRefs.current.delete(index)
-              }
-            }}
-          >
-            <ClipboardCard
-              item={item}
-              isSelected={index === selectedIndex}
-              showSelectionRing={hasFocus && index === selectedIndex}
-              onSelect={() => onSelect(index)}
-              onPaste={() => onPaste(item.id)}
-              onTogglePin={() => onTogglePin(item.id)}
-              onDelete={() => onDelete(item.id)}
-            />
-          </div>
-        ))}
-        <div className="w-6 flex-shrink-0" /> {/* 右スペーサー */}
+      <div
+        className="relative h-full py-4"
+        style={{
+          width: `${virtualizer.getTotalSize() + PADDING_LEFT + PADDING_RIGHT}px`,
+        }}
+      >
+        {virtualizer.getVirtualItems().map((virtualItem) => {
+          const item = items[virtualItem.index]
+          if (!item) return null
+
+          return (
+            <div
+              key={item.id}
+              className="absolute top-4 bottom-4"
+              style={{
+                left: `${virtualItem.start + PADDING_LEFT}px`,
+                width: `${CARD_WIDTH}px`,
+              }}
+            >
+              <ClipboardCard
+                item={item}
+                isSelected={virtualItem.index === selectedIndex}
+                showSelectionRing={
+                  hasFocus && virtualItem.index === selectedIndex
+                }
+                onSelect={() => onSelect(virtualItem.index)}
+                onPaste={() => onPaste(item.id)}
+                onTogglePin={() => onTogglePin(item.id)}
+                onToggleSecret={
+                  onToggleSecret ? () => onToggleSecret(item.id) : undefined
+                }
+                onDelete={() => onDelete(item.id)}
+              />
+            </div>
+          )
+        })}
       </div>
     </div>
   )

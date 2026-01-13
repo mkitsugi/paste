@@ -38,6 +38,9 @@ const PANEL_KEYCODES = new Set<number>([
   UiohookKey['7'],
   UiohookKey['8'],
   UiohookKey['9'],
+  // パネル操作用キー
+  UiohookKey.P, // ピン留め
+  UiohookKey.S, // シークレット
   // グローバルショートカット (F1がデフォルト)
   UiohookKey.F1,
   UiohookKey.F2,
@@ -100,9 +103,8 @@ function ensureInputHookStarted(): void {
     uIOhook.on('mousedown', handleGlobalMouse)
     uIOhook.start()
     inputHookStarted = true
-    console.log('[InputHook] Started globally (once)')
-  } catch (err) {
-    console.error('[InputHook] Failed to start:', err)
+  } catch {
+    // Failed to start input hook
   }
 }
 
@@ -177,8 +179,10 @@ export function createPanelWindow(config: PanelConfig): BrowserWindow {
   // URLをロード
   if (config.devServerUrl) {
     panelWindow.loadURL(config.devServerUrl)
-    // 開発モードではDevToolsを開く
-    panelWindow.webContents.openDevTools({ mode: 'detach' })
+    // DevToolsを開く（環境変数 OPEN_DEVTOOLS=1 で有効化）
+    if (process.env.OPEN_DEVTOOLS === '1') {
+      panelWindow.webContents.openDevTools({ mode: 'detach' })
+    }
   } else {
     panelWindow.loadFile(path.join(config.rendererDist, 'index.html'))
   }
@@ -187,18 +191,15 @@ export function createPanelWindow(config: PanelConfig): BrowserWindow {
   panelWindow.on('show', () => {
     if (panelWindow && !panelWindow.isDestroyed() && glassId === null) {
       try {
-        console.log('Applying Liquid Glass effect...')
         glassId = liquidGlass.addView(panelWindow.getNativeWindowHandle(), {
           cornerRadius: 25.5,
         })
-        console.log('Liquid Glass applied, glassId:', glassId)
         // バリアント2を試す（よりガラスっぽい）
         if (glassId !== null) {
           liquidGlass.unstable_setVariant(glassId, 1)
-          console.log('Variant set to 1')
         }
-      } catch (err) {
-        console.error('Failed to apply Liquid Glass:', err)
+      } catch {
+        // Failed to apply Liquid Glass
       }
     }
   })
@@ -354,9 +355,8 @@ export function cleanupInputHook(): void {
       uIOhook.stop()
       inputHookStarted = false
       inputHookListening = false
-      console.log('[InputHook] Stopped and cleaned up')
-    } catch (err) {
-      console.error('[InputHook] Failed to cleanup:', err)
+    } catch {
+      // Failed to cleanup input hook
     }
   }
 }
@@ -372,5 +372,4 @@ export function activatePanel(): void {
   panelWindow.focus()
   // webContentsにもフォーカスを当てる
   panelWindow.webContents.focus()
-  console.log('[Panel] Activated for search mode')
 }

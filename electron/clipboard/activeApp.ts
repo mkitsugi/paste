@@ -28,9 +28,9 @@ async function fetchActiveApp(): Promise<void> {
 }
 
 export function startAppTracking(): void {
-  // 300msごとにアクティブアプリを更新
+  // 1500msごとにアクティブアプリを更新（300msだとプロセス生成オーバーヘッドで重い）
   fetchActiveApp();
-  setInterval(fetchActiveApp, 300);
+  setInterval(fetchActiveApp, 1500);
 }
 
 export function getLastKnownApp(): string | undefined {

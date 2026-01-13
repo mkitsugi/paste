@@ -24,15 +24,12 @@ export function useImageBase64(imagePath?: string): string | null {
 
     // IPC で画像を取得
     let cancelled = false
-    console.log('[useImageBase64] Fetching:', imagePath)
 
     window.ipcRenderer
       .invoke('image:get-base64', { imagePath })
       .then((result: string | null) => {
-        console.log('[useImageBase64] Got:', result ? 'data' : 'null')
         imageCache.set(imagePath, result)
         if (!cancelled) {
-          console.log('[useImageBase64] Setting image data')
           setImageData(result)
         }
       })

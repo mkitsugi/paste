@@ -8,10 +8,16 @@ interface ClipboardState {
   selectedIndex: number;
   searchQuery: string;
   selectedApp: string | null;
+  showPinnedOnly: boolean;
   tags: Tag[];
   settings: Settings | null;
   isLoading: boolean;
   theme: 'light' | 'dark';
+
+  // シークレットモード状態
+  isSecretMode: boolean;
+  secretItems: ClipboardItem[];
+  filteredSecretItems: ClipboardItem[];
 
   // アクション
   setItems: (items: ClipboardItem[]) => void;
@@ -25,11 +31,17 @@ interface ClipboardState {
   selectPrevious: () => void;
   selectByNumber: (num: number) => void;
   togglePin: (id: string) => void;
+  toggleShowPinnedOnly: () => void;
   setTags: (tags: Tag[]) => void;
   setSettings: (settings: Settings) => void;
   setTheme: (theme: 'light' | 'dark') => void;
   setLoading: (loading: boolean) => void;
   reset: () => void;
+
+  // シークレットモードアクション
+  setSecretMode: (enabled: boolean) => void;
+  setSecretItems: (items: ClipboardItem[]) => void;
+  toggleItemSecret: (id: string) => void;
 }
 
 const initialState = {
@@ -38,73 +50,97 @@ const initialState = {
   selectedIndex: 0,
   searchQuery: '',
   selectedApp: null as string | null,
+  showPinnedOnly: false,
   tags: [],
   settings: null,
   isLoading: true,
   theme: 'dark' as const,
+
+  // シークレットモード
+  isSecretMode: false,
+  secretItems: [] as ClipboardItem[],
+  filteredSecretItems: [] as ClipboardItem[],
 };
 
 export const useClipboardStore = create<ClipboardState>((set, get) => ({
   ...initialState,
 
   setItems: (items) => {
-    const { searchQuery, selectedApp } = get();
+    const { searchQuery, selectedApp, showPinnedOnly } = get();
     set({
       items,
-      filteredItems: filterItems(items, searchQuery, selectedApp),
+      filteredItems: filterItems(items, searchQuery, selectedApp, showPinnedOnly),
       isLoading: false,
     });
   },
 
   addItem: (item) => {
-    const { items, searchQuery, selectedApp, settings } = get();
+    const { items, secretItems, searchQuery, selectedApp, showPinnedOnly, settings } = get();
     const maxItems = settings?.maxHistoryItems || 200;
 
-    // 新しいアイテムを先頭に追加
-    const newItems = [item, ...items].slice(0, maxItems);
-
-    set({
-      items: newItems,
-      filteredItems: filterItems(newItems, searchQuery, selectedApp),
-    });
+    // シークレットアイテムはsecretItemsに追加
+    if (item.isSecret) {
+      const newSecretItems = [item, ...secretItems].slice(0, maxItems);
+      set({
+        secretItems: newSecretItems,
+        filteredSecretItems: filterItems(newSecretItems, searchQuery, selectedApp, showPinnedOnly),
+      });
+    } else {
+      // 通常アイテムはitemsに追加
+      const newItems = [item, ...items].slice(0, maxItems);
+      set({
+        items: newItems,
+        filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
+      });
+    }
   },
 
   removeItem: (id) => {
-    const { items, searchQuery, selectedApp } = get();
-    const newItems = items.filter((item) => item.id !== id);
+    const { items, secretItems, searchQuery, selectedApp, showPinnedOnly, isSecretMode } = get();
 
-    set({
-      items: newItems,
-      filteredItems: filterItems(newItems, searchQuery, selectedApp),
-    });
+    if (isSecretMode) {
+      // シークレットモードではシークレットアイテムから削除
+      const newSecretItems = secretItems.filter((item) => item.id !== id);
+      set({
+        secretItems: newSecretItems,
+        filteredSecretItems: filterItems(newSecretItems, searchQuery, selectedApp, showPinnedOnly),
+      });
+    } else {
+      // 通常モードでは通常アイテムから削除
+      const newItems = items.filter((item) => item.id !== id);
+      set({
+        items: newItems,
+        filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
+      });
+    }
   },
 
   updateItem: (updatedItem) => {
-    const { items, searchQuery, selectedApp } = get();
+    const { items, searchQuery, selectedApp, showPinnedOnly } = get();
     const newItems = items.map((item) =>
       item.id === updatedItem.id ? updatedItem : item
     );
 
     set({
       items: newItems,
-      filteredItems: filterItems(newItems, searchQuery, selectedApp),
+      filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
     });
   },
 
   setSearchQuery: (query) => {
-    const { items, selectedApp } = get();
+    const { items, selectedApp, showPinnedOnly } = get();
     set({
       searchQuery: query,
-      filteredItems: filterItems(items, query, selectedApp),
+      filteredItems: filterItems(items, query, selectedApp, showPinnedOnly),
       selectedIndex: 0,
     });
   },
 
   setSelectedApp: (app) => {
-    const { items, searchQuery } = get();
+    const { items, searchQuery, showPinnedOnly } = get();
     set({
       selectedApp: app,
-      filteredItems: filterItems(items, searchQuery, app),
+      filteredItems: filterItems(items, searchQuery, app, showPinnedOnly),
       selectedIndex: 0,
     });
   },
@@ -119,14 +155,12 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
     const { selectedIndex, filteredItems } = get();
     const maxIndex = Math.max(0, filteredItems.length - 1);
     const newIndex = Math.min(selectedIndex + 1, maxIndex);
-    console.log('[STORE] selectNext:', selectedIndex, '->', newIndex);
     set({ selectedIndex: newIndex });
   },
 
   selectPrevious: () => {
     const { selectedIndex } = get();
     const newIndex = Math.max(selectedIndex - 1, 0);
-    console.log('[STORE] selectPrevious:', selectedIndex, '->', newIndex);
     set({ selectedIndex: newIndex });
   },
 
@@ -139,7 +173,7 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
   },
 
   togglePin: (id) => {
-    const { items, searchQuery, selectedApp } = get();
+    const { items, searchQuery, selectedApp, showPinnedOnly } = get();
     const newItems = items.map((item) =>
       item.id === id ? { ...item, isPinned: !item.isPinned } : item
     );
@@ -153,7 +187,17 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
 
     set({
       items: newItems,
-      filteredItems: filterItems(newItems, searchQuery, selectedApp),
+      filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
+    });
+  },
+
+  toggleShowPinnedOnly: () => {
+    const { items, searchQuery, selectedApp, showPinnedOnly } = get();
+    const newShowPinnedOnly = !showPinnedOnly;
+    set({
+      showPinnedOnly: newShowPinnedOnly,
+      filteredItems: filterItems(items, searchQuery, selectedApp, newShowPinnedOnly),
+      selectedIndex: 0,
     });
   },
 
@@ -166,11 +210,81 @@ export const useClipboardStore = create<ClipboardState>((set, get) => ({
   setLoading: (isLoading) => set({ isLoading }),
 
   reset: () => set({ ...initialState, isLoading: false }),
+
+  // シークレットモードアクション
+  setSecretMode: (enabled) => {
+    set({
+      isSecretMode: enabled,
+      selectedIndex: 0,
+    });
+  },
+
+  setSecretItems: (items) => {
+    const { searchQuery, selectedApp, showPinnedOnly } = get();
+    set({
+      secretItems: items,
+      filteredSecretItems: filterItems(items, searchQuery, selectedApp, showPinnedOnly),
+    });
+  },
+
+  toggleItemSecret: (id) => {
+    const { items, secretItems, searchQuery, selectedApp, showPinnedOnly, isSecretMode } = get();
+
+    if (isSecretMode) {
+      // シークレットモード: アイテムを通常リストに移動
+      const item = secretItems.find(i => i.id === id);
+      if (item) {
+        const newSecretItems = secretItems.filter(i => i.id !== id);
+        const movedItem = { ...item, isSecret: false };
+        const newItems = [movedItem, ...items];
+        newItems.sort((a, b) => {
+          if (a.isPinned && !b.isPinned) return -1;
+          if (!a.isPinned && b.isPinned) return 1;
+          return new Date(b.lastUsedAt).getTime() - new Date(a.lastUsedAt).getTime();
+        });
+        set({
+          secretItems: newSecretItems,
+          filteredSecretItems: filterItems(newSecretItems, searchQuery, selectedApp, showPinnedOnly),
+          items: newItems,
+          filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
+        });
+      }
+    } else {
+      // 通常モード: アイテムをシークレットリストに移動
+      const item = items.find(i => i.id === id);
+      if (item) {
+        const newItems = items.filter(i => i.id !== id);
+        const movedItem = { ...item, isSecret: true };
+        const newSecretItems = [movedItem, ...secretItems];
+        newSecretItems.sort((a, b) => {
+          if (a.isPinned && !b.isPinned) return -1;
+          if (!a.isPinned && b.isPinned) return 1;
+          return new Date(b.lastUsedAt).getTime() - new Date(a.lastUsedAt).getTime();
+        });
+        set({
+          items: newItems,
+          filteredItems: filterItems(newItems, searchQuery, selectedApp, showPinnedOnly),
+          secretItems: newSecretItems,
+          filteredSecretItems: filterItems(newSecretItems, searchQuery, selectedApp, showPinnedOnly),
+        });
+      }
+    }
+  },
 }));
 
 // ヘルパー関数
-function filterItems(items: ClipboardItem[], query: string, selectedApp: string | null): ClipboardItem[] {
+function filterItems(
+  items: ClipboardItem[],
+  query: string,
+  selectedApp: string | null,
+  showPinnedOnly: boolean
+): ClipboardItem[] {
   let result = items;
+
+  // ピン留めフィルター
+  if (showPinnedOnly) {
+    result = result.filter((item) => item.isPinned);
+  }
 
   // アプリでフィルタリング
   if (selectedApp) {

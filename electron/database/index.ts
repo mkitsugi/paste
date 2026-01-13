@@ -40,8 +40,6 @@ export function initDatabase(): Database.Database {
   // スキーマ初期化
   initializeSchema(db);
 
-  console.log(`Database initialized at: ${dbPath}`);
-
   return db;
 }
 
@@ -49,6 +47,5 @@ export function closeDatabase(): void {
   if (db) {
     db.close();
     db = null;
-    console.log('Database closed');
   }
 }

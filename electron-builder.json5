@@ -9,13 +9,27 @@
   },
   "files": [
     "dist",
-    "dist-electron"
+    "dist-electron",
+    "node_modules"
+  ],
+  "asarUnpack": [
+    "node_modules/uiohook-napi/**/*",
+    "node_modules/better-sqlite3/**/*",
+    "node_modules/node-gyp-build/**/*"
   ],
   "mac": {
     "target": [
       "dmg"
     ],
-    "artifactName": "${productName}-Mac-${version}-Installer.${ext}"
+    "artifactName": "${productName}-Mac-${version}-Installer.${ext}",
+    "identity": "Palpa, Inc. (RFN493NWQK)",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "entitlements.mac.plist",
+    "entitlementsInherit": "entitlements.mac.plist",
+    "notarize": {
+      "teamId": "RFN493NWQK"
+    }
   },
   "win": {
     "target": [

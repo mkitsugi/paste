@@ -1,7 +1,7 @@
 import { clipboard } from 'electron';
 import crypto from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
-import { clipboardRepository, type ContentType, type ClipboardItem } from '../database/repository';
+import { clipboardRepository, settingsRepository, type ContentType, type ClipboardItem } from '../database/repository';
 import { saveImage, deleteImage } from '../storage/images';
 import { startAppTracking, getLastKnownApp } from './activeApp';
 
@@ -10,7 +10,7 @@ type ClipboardEventHandler = (item: ClipboardItem) => void;
 class ClipboardMonitor {
   private intervalId: NodeJS.Timeout | null = null;
   private lastHash: string = '';
-  private pollingInterval: number = 200;
+  private pollingInterval: number = 500;
   private maxItems: number = 200;
   private onNewItem: ClipboardEventHandler | null = null;
 
@@ -35,15 +35,12 @@ class ClipboardMonitor {
     this.intervalId = setInterval(() => {
       this.checkClipboard();
     }, this.pollingInterval);
-
-    console.log(`Clipboard monitor started (interval: ${this.pollingInterval}ms)`);
   }
 
   stop(): void {
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
-      console.log('Clipboard monitor stopped');
     }
   }
 
@@ -105,10 +102,16 @@ class ClipboardMonitor {
     const html = clipboard.readHTML();
     if (html) data.push(html);
 
-    // 画像
-    const image = clipboard.readImage();
-    if (!image.isEmpty()) {
-      data.push(image.toPNG().toString('base64').slice(0, 1000)); // 最初の1000文字だけ
+    // 画像 - フォーマットに画像があるか先にチェック（軽量）
+    const hasImage = formats.some(f => f.startsWith('image/'));
+    if (hasImage) {
+      const image = clipboard.readImage();
+      if (!image.isEmpty()) {
+        const size = image.getSize();
+        // getBitmapの最初の部分だけ使う（toPNG()よりCPU負荷が低い）
+        const bitmap = image.getBitmap() as unknown as Buffer;
+        data.push(`img:${size.width}x${size.height}:${bitmap.slice(0, 500).toString('hex')}`);
+      }
     }
 
     if (data.length === 0) return '';
@@ -143,13 +146,11 @@ class ClipboardMonitor {
         if (filenamesBuffer && filenamesBuffer.length > 0) {
           // plist形式のデータをパース（シンプルなXML）
           const plistStr = filenamesBuffer.toString('utf8');
-          console.log('[clipboard] NSFilenamesPboardType:', plistStr);
           const pathMatches = plistStr.match(/<string>([^<]+)<\/string>/g);
           if (pathMatches) {
             const paths = pathMatches
               .map(m => m.replace(/<\/?string>/g, ''))
               .filter(p => p.length > 0 && p.startsWith('/'));
-            console.log('[clipboard] extracted paths:', paths);
             if (paths.length > 0) {
               originalFilePath = paths[0];
               filePaths = paths;
@@ -171,11 +172,9 @@ class ClipboardMonitor {
       // 元ファイルが画像の場合はそれを使う（クリップボードの画像データは不完全な場合がある）
       if (originalFilePath && /\.(png|jpg|jpeg|gif|webp|bmp|tiff?)$/i.test(originalFilePath)) {
         imagePath = originalFilePath;
-        console.log('[clipboard] Using original file path for image:', originalFilePath);
       } else {
         // スクリーンショットやコピーした画像はクリップボードから保存
         imagePath = saveImage(image, id);
-        console.log('[clipboard] Saved clipboard image to:', imagePath);
       }
       // 画像の場合、filePathsはクリアする（imagePath使うから）
       filePaths = undefined;
@@ -214,7 +213,14 @@ class ClipboardMonitor {
     // データベースに保存
     try {
       const copiedFromApp = getLastKnownApp();
-      console.log('[clipboard] New item, copiedFromApp:', copiedFromApp);
+
+      // 自動シークレット検出: 設定で指定されたアプリからのコピーはシークレットにする
+      const settings = settingsRepository.get();
+      const isSecretApp = copiedFromApp
+        ? settings.secretModeAutoDetectApps.some(
+            app => copiedFromApp.toLowerCase().includes(app.toLowerCase())
+          )
+        : false;
 
       const item = clipboardRepository.create({
         contentType,
@@ -226,6 +232,7 @@ class ClipboardMonitor {
         previewText,
         hash,
         isPinned: false,
+        isSecret: isSecretApp,
         copiedFromApp,
         originalFilePath,
       });
