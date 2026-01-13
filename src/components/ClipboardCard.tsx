@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pin, Trash2, AppWindow, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ClipboardItem } from '@/types/clipboard'
@@ -16,7 +17,10 @@ const shortenPath = (filePath: string): string => {
   return filePath
 }
 
-const getRelativeTime = (dateString: string): string => {
+const getRelativeTime = (
+  dateString: string,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string => {
   const now = Date.now()
   const date = new Date(dateString).getTime()
   const diff = now - date
@@ -24,10 +28,10 @@ const getRelativeTime = (dateString: string): string => {
   const hours = Math.floor(diff / 3600000)
   const days = Math.floor(diff / 86400000)
 
-  if (minutes < 1) return '今'
-  if (minutes < 60) return `${minutes}分前`
-  if (hours < 24) return `${hours}時間前`
-  return `${days}日前`
+  if (minutes < 1) return t('time.now')
+  if (minutes < 60) return t('time.minutesAgo', { count: minutes })
+  if (hours < 24) return t('time.hoursAgo', { count: hours })
+  return t('time.daysAgo', { count: days })
 }
 
 // アプリごとのカラープリセット
@@ -68,11 +72,12 @@ const appColorPresets: Record<string, { bg: string; text: string }> = {
 // コピー種別を判定
 const getContentTypeLabel = (
   contentType: ClipboardItem['contentType'],
-  textContent?: string
+  textContent: string | undefined,
+  t: (key: string) => string
 ): string => {
-  if (contentType === 'image') return 'ファイル'
-  if (textContent && isUrl(textContent)) return 'リンク'
-  return 'テキスト'
+  if (contentType === 'image') return t('contentType.file')
+  if (textContent && isUrl(textContent)) return t('contentType.link')
+  return t('contentType.text')
 }
 
 const getAppColor = (appName?: string): { bg: string; text: string } | null => {
@@ -110,6 +115,7 @@ export const ClipboardCard = memo(function ClipboardCard({
   onDelete,
   isSecretMode = false,
 }: ClipboardCardProps) {
+  const { t } = useTranslation(['common', 'panel'])
   const appIcon = useAppIcon(item.copiedFromApp)
   const dominantColor = useDominantColor(appIcon, item.copiedFromApp)
   // アイコンから色抽出できなかった場合のフォールバック
@@ -187,11 +193,11 @@ export const ClipboardCard = memo(function ClipboardCard({
             </span>
           )}
           <span className="text-xs text-white/80 font-medium">
-            {getContentTypeLabel(item.contentType, item.textContent)}
+            {getContentTypeLabel(item.contentType, item.textContent, t)}
           </span>
         </div>
         <span className="text-sm text-white">
-          {getRelativeTime(item.createdAt)}
+          {getRelativeTime(item.createdAt, t)}
         </span>
       </div>
 
@@ -207,7 +213,7 @@ export const ClipboardCard = memo(function ClipboardCard({
           </div>
         ) : item.contentType === 'image' ? (
           <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs">
-            Loading...
+            {t('loading')}
           </div>
         ) : textUrl && ogpData.image ? (
           <div className="w-full h-full">
@@ -219,7 +225,7 @@ export const ClipboardCard = memo(function ClipboardCard({
           </div>
         ) : (
           <p className="text-xs text-foreground/80 break-all overflow-hidden h-full p-2 px-3">
-            {item.previewText || '(empty)'}
+            {item.previewText || t('empty')}
           </p>
         )}
       </div>
@@ -229,7 +235,7 @@ export const ClipboardCard = memo(function ClipboardCard({
         {textUrl && ogpData.image ? (
           <div className="text-left">
             <span className="text-xs text-foreground block truncate">
-              {ogpData.title || 'No title'}
+              {ogpData.title || t('noTitle')}
             </span>
             <span className="text-xs text-muted-foreground block truncate pl-0.5">
               {getUrlPath(textUrl)}
@@ -246,7 +252,7 @@ export const ClipboardCard = memo(function ClipboardCard({
           >
             {item.contentType === 'image'
               ? shortenPath(item.originalFilePath || item.imagePath || '')
-              : `${item.textContent?.length ?? 0}文字`}
+              : t('characters', { count: item.textContent?.length ?? 0 })}
           </span>
         )}
       </div>
@@ -270,7 +276,7 @@ export const ClipboardCard = memo(function ClipboardCard({
               ? 'bg-primary text-primary-foreground'
               : 'bg-muted hover:bg-muted/80 text-foreground'
           )}
-          title={item.isPinned ? 'Unpin' : 'Pin'}
+          title={item.isPinned ? t('panel:card.unpin') : t('panel:card.pin')}
         >
           <Pin className="w-4 h-4" />
         </button>
@@ -286,7 +292,7 @@ export const ClipboardCard = memo(function ClipboardCard({
                 ? 'bg-purple-500 text-white'
                 : 'bg-muted hover:bg-muted/80 text-foreground'
             )}
-            title={item.isSecret ? 'Remove from Secret' : 'Mark as Secret'}
+            title={item.isSecret ? t('panel:card.removeSecret') : t('panel:card.markSecret')}
           >
             <Lock className="w-4 h-4" />
           </button>
@@ -297,7 +303,7 @@ export const ClipboardCard = memo(function ClipboardCard({
             onDelete()
           }}
           className="p-2 rounded-full bg-destructive/10 hover:bg-destructive/20 text-destructive transition-colors cursor-pointer"
-          title="Delete"
+          title={t('panel:card.delete')}
         >
           <Trash2 className="w-4 h-4" />
         </button>

@@ -9,9 +9,10 @@ import { clipboardRepository, tagRepository, settingsRepository } from './databa
 import { createPanelWindow, togglePanel, hidePanel, getPanelWindow, cleanupInputHook, activatePanel } from './window/panel';
 import { registerShortcut, unregisterAllShortcuts, updateShortcut, unregisterPanelShortcuts } from './shortcuts/index';
 import { clipboardMonitor } from './clipboard/monitor';
-import { createTray, destroyTray } from './tray/index';
+import { createTray, destroyTray, rebuildTrayMenu } from './tray/index';
 import { initSettingsWindow, showSettingsWindow } from './window/settings';
 import { pasteItemById } from './clipboard/paste';
+import { initMainI18n, t, changeLanguage } from './i18n/index';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -106,7 +107,7 @@ function setupIpcHandlers() {
   // Touch ID / システムパスワード認証
   ipcMain.handle('auth:prompt-touchid', async (): Promise<{ success: boolean; error?: string }> => {
     try {
-      await systemPreferences.promptTouchID('シークレットモードにアクセス');
+      await systemPreferences.promptTouchID(t('auth.touchIdPrompt'));
       return { success: true };
     } catch (error) {
       return { success: false, error: (error as Error).message };
@@ -221,6 +222,16 @@ function setupIpcHandlers() {
   // テーマ取得
   ipcMain.handle('app:get-theme', () => {
     return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+  });
+
+  // 言語変更
+  ipcMain.handle('settings:change-language', async (_, lang: 'system' | 'ja' | 'en') => {
+    await changeLanguage(lang);
+    // トレイメニューを再構築
+    rebuildTrayMenu({
+      onShowPanel: togglePanel,
+      onShowSettings: showSettingsWindow,
+    });
   });
 
   // アプリアイコン取得
@@ -358,6 +369,9 @@ async function initialize() {
 
   // 設定を読み込み
   const settings = settingsRepository.get();
+
+  // i18n初期化
+  await initMainI18n(settings.language);
 
   // パネルウィンドウを作成
   createPanelWindow({

@@ -1,0 +1,17 @@
+{
+  "time": {
+    "now": "Now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago"
+  },
+  "contentType": {
+    "text": "Text",
+    "link": "Link",
+    "file": "File"
+  },
+  "characters": "{{count}} chars",
+  "loading": "Loading...",
+  "empty": "(empty)",
+  "noTitle": "No title"
+}

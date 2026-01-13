@@ -1,0 +1,14 @@
+{
+  "tray": {
+    "tooltip": "Pastit - Clipboard Manager",
+    "showClipboard": "Show Clipboard",
+    "settings": "Settings...",
+    "quit": "Quit Pastit"
+  },
+  "auth": {
+    "touchIdPrompt": "Access Secret Mode"
+  },
+  "window": {
+    "settingsTitle": "Pastit Settings"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "tray": {
+    "tooltip": "Pastit - クリップボードマネージャー",
+    "showClipboard": "クリップボードを表示",
+    "settings": "設定...",
+    "quit": "Pastitを終了"
+  },
+  "auth": {
+    "touchIdPrompt": "シークレットモードにアクセス"
+  },
+  "window": {
+    "settingsTitle": "Pastit 設定"
+  }
+}

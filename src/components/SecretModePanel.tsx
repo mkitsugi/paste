@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Lock } from 'lucide-react'
 import { ClipboardCard } from './ClipboardCard'
@@ -30,6 +31,7 @@ export function SecretModePanel({
   onDelete,
   hasFocus = true,
 }: SecretModePanelProps) {
+  const { t } = useTranslation('secret')
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const virtualizer = useVirtualizer({
@@ -59,10 +61,10 @@ export function SecretModePanel({
             <Lock className="w-4 h-4 text-purple-300" />
           </div>
           <span className="text-sm font-medium text-purple-200">
-            Secret Mode
+            {t('header.title')}
           </span>
           <span className="text-xs text-purple-400 ml-auto">
-            {items.length} items • Press ↑ to exit
+            {t('header.itemCount', { count: items.length })} • {t('header.exitHint')}
           </span>
         </div>
       </div>
@@ -72,9 +74,9 @@ export function SecretModePanel({
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-purple-400">
             <Lock className="w-12 h-12 mb-2 opacity-50" />
-            <p>No secret items</p>
+            <p>{t('empty.title')}</p>
             <p className="text-xs text-purple-500 mt-1">
-              Press 's' on any card to mark as secret
+              {t('empty.hint')}
             </p>
           </div>
         ) : (
