@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { ClipboardCard } from './ClipboardCard'
 import type { ClipboardItem } from '@/types/clipboard'
@@ -30,6 +31,7 @@ export function CardList({
   onDelete,
   hasFocus = true,
 }: CardListProps) {
+  const { t } = useTranslation('panel')
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const virtualizer = useVirtualizer({
@@ -53,7 +55,7 @@ export function CardList({
   if (items.length === 0) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
-        <p>No clipboard history</p>
+        <p>{t('empty.noHistory')}</p>
       </div>
     )
   }

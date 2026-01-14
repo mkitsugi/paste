@@ -1,0 +1,59 @@
+{
+  "sections": {
+    "general": "一般",
+    "shortcuts": "ショートカット",
+    "secret": "シークレットモード",
+    "language": "言語"
+  },
+  "general": {
+    "title": "一般",
+    "pollingInterval": "ポーリング間隔",
+    "pollingIntervalDesc": "クリップボードのチェック頻度",
+    "historyLimit": "履歴上限",
+    "historyLimitDesc": "保存するクリップボードの最大数"
+  },
+  "shortcuts": {
+    "title": "ショートカット",
+    "openPanel": "パネルを開く",
+    "openPanelDesc": "クリップボード履歴を表示",
+    "panelShortcuts": "パネル内ショートカット",
+    "navigate": "移動",
+    "quickSelect": "クイック選択",
+    "paste": "ペースト",
+    "search": "検索",
+    "pin": "ピン留め",
+    "secret": "シークレット",
+    "secretMode": "シークレットモード",
+    "normalMode": "通常モード"
+  },
+  "secret": {
+    "title": "シークレットモード",
+    "sessionTimeout": "セッションタイムアウト",
+    "sessionTimeoutDesc": "再認証が必要になるまでの時間",
+    "autoDetectApps": "自動検出アプリ",
+    "autoDetectAppsDesc": "これらのアプリからコピーした内容は自動的にシークレット扱い",
+    "noApps": "アプリが設定されていません",
+    "addApp": "アプリ名..."
+  },
+  "language": {
+    "title": "言語設定",
+    "description": "アプリの表示言語を選択",
+    "options": {
+      "system": "システム言語に従う",
+      "ja": "日本語",
+      "en": "English"
+    }
+  },
+  "timeouts": {
+    "1min": "1分",
+    "5min": "5分",
+    "15min": "15分",
+    "30min": "30分",
+    "1hour": "1時間"
+  },
+  "polling": {
+    "0.5s": "0.5秒",
+    "1s": "1秒",
+    "2s": "2秒"
+  }
+}

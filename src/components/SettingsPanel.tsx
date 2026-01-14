@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Settings, Keyboard, Lock, Plus, X, ChevronDown } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { Settings, Keyboard, Lock, Plus, X, ChevronDown, Globe } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Settings as SettingsType } from '@/types/clipboard'
+import { changeLanguage } from '@/i18n'
 
-type SettingsSection = 'general' | 'shortcuts' | 'secret'
+type SettingsSection = 'general' | 'shortcuts' | 'secret' | 'language'
 
 const TIMEOUT_OPTIONS = [
   { value: 60000, label: '1 min' },
@@ -20,6 +22,7 @@ const POLLING_OPTIONS = [
 ]
 
 export function SettingsPanel() {
+  const { t } = useTranslation('settings')
   const [activeSection, setActiveSection] = useState<SettingsSection>('general')
   const [settings, setSettings] = useState<SettingsType | null>(null)
   const [newApp, setNewApp] = useState('')
@@ -74,9 +77,10 @@ export function SettingsPanel() {
   }
 
   const sections = [
-    { id: 'general' as const, label: 'General', icon: Settings },
-    { id: 'shortcuts' as const, label: 'Shortcuts', icon: Keyboard },
-    { id: 'secret' as const, label: 'Secret Mode', icon: Lock },
+    { id: 'general' as const, label: t('sections.general'), icon: Settings },
+    { id: 'shortcuts' as const, label: t('sections.shortcuts'), icon: Keyboard },
+    { id: 'secret' as const, label: t('sections.secret'), icon: Lock },
+    { id: 'language' as const, label: t('sections.language'), icon: Globe },
   ]
 
   const isDark = theme === 'dark'
@@ -156,6 +160,13 @@ export function SettingsPanel() {
               isDark={isDark}
             />
           )}
+          {activeSection === 'language' && (
+            <LanguageSettings
+              settings={settings}
+              onUpdate={updateSettings}
+              isDark={isDark}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -171,6 +182,7 @@ function GeneralSettings({
   onUpdate: (updates: Partial<SettingsType>) => void
   isDark: boolean
 }) {
+  const { t } = useTranslation('settings')
   return (
     <div className="space-y-6">
       <h1
@@ -179,13 +191,13 @@ function GeneralSettings({
           isDark ? 'text-white' : 'text-black'
         )}
       >
-        General
+        {t('general.title')}
       </h1>
 
       <div className="space-y-4">
         <SettingRow
-          label="Polling Interval"
-          description="How often to check clipboard"
+          label={t('general.pollingInterval')}
+          description={t('general.pollingIntervalDesc')}
           isDark={isDark}
         >
           <Select
@@ -197,8 +209,8 @@ function GeneralSettings({
         </SettingRow>
 
         <SettingRow
-          label="History Limit"
-          description="Maximum clipboard items to store"
+          label={t('general.historyLimit')}
+          description={t('general.historyLimitDesc')}
           isDark={isDark}
         >
           <input
@@ -232,6 +244,7 @@ function ShortcutSettings({
   onUpdate: (updates: Partial<SettingsType>) => void
   isDark: boolean
 }) {
+  const { t } = useTranslation('settings')
   return (
     <div className="space-y-6">
       <h1
@@ -240,13 +253,13 @@ function ShortcutSettings({
           isDark ? 'text-white' : 'text-black'
         )}
       >
-        Shortcuts
+        {t('shortcuts.title')}
       </h1>
 
       <div className="space-y-4">
         <SettingRow
-          label="Open Panel"
-          description="Show clipboard history"
+          label={t('shortcuts.openPanel')}
+          description={t('shortcuts.openPanelDesc')}
           isDark={isDark}
         >
           <input
@@ -277,7 +290,7 @@ function ShortcutSettings({
             isDark ? 'text-white/70' : 'text-black/70'
           )}
         >
-          Panel Shortcuts
+          {t('shortcuts.panelShortcuts')}
         </p>
         <div
           className={cn(
@@ -285,14 +298,14 @@ function ShortcutSettings({
             isDark ? 'text-white/50' : 'text-black/50'
           )}
         >
-          <ShortcutItem keys={['←', '→']} action="Navigate" isDark={isDark} />
-          <ShortcutItem keys={['1-9']} action="Quick select" isDark={isDark} />
-          <ShortcutItem keys={['Enter']} action="Paste" isDark={isDark} />
-          <ShortcutItem keys={['⌘F']} action="Search" isDark={isDark} />
-          <ShortcutItem keys={['P']} action="Pin" isDark={isDark} />
-          <ShortcutItem keys={['S']} action="Secret" isDark={isDark} />
-          <ShortcutItem keys={['↓']} action="Secret mode" isDark={isDark} />
-          <ShortcutItem keys={['↑']} action="Normal mode" isDark={isDark} />
+          <ShortcutItem keys={['←', '→']} action={t('shortcuts.navigate')} isDark={isDark} />
+          <ShortcutItem keys={['1-9']} action={t('shortcuts.quickSelect')} isDark={isDark} />
+          <ShortcutItem keys={['Enter']} action={t('shortcuts.paste')} isDark={isDark} />
+          <ShortcutItem keys={['⌘F']} action={t('shortcuts.search')} isDark={isDark} />
+          <ShortcutItem keys={['P']} action={t('shortcuts.pin')} isDark={isDark} />
+          <ShortcutItem keys={['S']} action={t('shortcuts.secret')} isDark={isDark} />
+          <ShortcutItem keys={['↓']} action={t('shortcuts.secretMode')} isDark={isDark} />
+          <ShortcutItem keys={['↑']} action={t('shortcuts.normalMode')} isDark={isDark} />
         </div>
       </div>
     </div>
@@ -345,6 +358,7 @@ function SecretSettings({
   onRemoveApp: (app: string) => void
   isDark: boolean
 }) {
+  const { t } = useTranslation('settings')
   return (
     <div className="space-y-6">
       <h1
@@ -353,13 +367,13 @@ function SecretSettings({
           isDark ? 'text-white' : 'text-black'
         )}
       >
-        Secret Mode
+        {t('secret.title')}
       </h1>
 
       <div className="space-y-4">
         <SettingRow
-          label="Session Timeout"
-          description="Time before re-authentication required"
+          label={t('secret.sessionTimeout')}
+          description={t('secret.sessionTimeoutDesc')}
           isDark={isDark}
         >
           <Select
@@ -380,7 +394,7 @@ function SecretSettings({
               isDark ? 'text-white' : 'text-black'
             )}
           >
-            Auto-detect Apps
+            {t('secret.autoDetectApps')}
           </p>
           <p
             className={cn(
@@ -388,7 +402,7 @@ function SecretSettings({
               isDark ? 'text-white/50' : 'text-black/50'
             )}
           >
-            Content copied from these apps will be marked as secret
+            {t('secret.autoDetectAppsDesc')}
           </p>
         </div>
 
@@ -405,7 +419,7 @@ function SecretSettings({
                 isDark ? 'text-white/30' : 'text-black/30'
               )}
             >
-              No apps configured
+              {t('secret.noApps')}
             </div>
           )}
 
@@ -456,7 +470,7 @@ function SecretSettings({
               value={newApp}
               onChange={(e) => setNewApp(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && onAddApp()}
-              placeholder="App name..."
+              placeholder={t('secret.addApp')}
               className={cn(
                 'flex-1 px-2.5 py-1 rounded-md text-[13px]',
                 'border outline-none transition-colors',
@@ -558,6 +572,82 @@ function Select({
           isDark ? 'text-white/50' : 'text-black/50'
         )}
       />
+    </div>
+  )
+}
+
+function LanguageSettings({
+  settings,
+  onUpdate,
+  isDark,
+}: {
+  settings: SettingsType
+  onUpdate: (updates: Partial<SettingsType>) => void
+  isDark: boolean
+}) {
+  const { t } = useTranslation('settings')
+
+  const languageOptions = [
+    { value: 'system', label: t('language.options.system') },
+    { value: 'ja', label: t('language.options.ja') },
+    { value: 'en', label: t('language.options.en') },
+  ]
+
+  const handleLanguageChange = async (value: string) => {
+    const lang = value as 'system' | 'ja' | 'en'
+    onUpdate({ language: lang })
+
+    // i18nの言語を変更
+    await changeLanguage(lang)
+
+    // メインプロセスにも通知
+    await window.ipcRenderer.invoke('settings:change-language', lang)
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1
+        className={cn(
+          'text-xl font-semibold',
+          isDark ? 'text-white' : 'text-black'
+        )}
+      >
+        {t('language.title')}
+      </h1>
+
+      <div className="space-y-4">
+        <SettingRow
+          label={t('language.title')}
+          description={t('language.description')}
+          isDark={isDark}
+        >
+          <div className="relative">
+            <select
+              value={settings.language}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className={cn(
+                'pl-2.5 pr-7 py-1 rounded-md text-[13px] cursor-pointer appearance-none',
+                'border outline-none transition-colors',
+                isDark
+                  ? 'bg-white/10 border-white/10 text-white focus:border-white/30'
+                  : 'bg-white border-black/10 text-black focus:border-black/30'
+              )}
+            >
+              {languageOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className={cn(
+                'absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none',
+                isDark ? 'text-white/50' : 'text-black/50'
+              )}
+            />
+          </div>
+        </SettingRow>
+      </div>
     </div>
   )
 }

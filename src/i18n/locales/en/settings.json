@@ -1,0 +1,59 @@
+{
+  "sections": {
+    "general": "General",
+    "shortcuts": "Shortcuts",
+    "secret": "Secret Mode",
+    "language": "Language"
+  },
+  "general": {
+    "title": "General",
+    "pollingInterval": "Polling Interval",
+    "pollingIntervalDesc": "How often to check clipboard",
+    "historyLimit": "History Limit",
+    "historyLimitDesc": "Maximum clipboard items to store"
+  },
+  "shortcuts": {
+    "title": "Shortcuts",
+    "openPanel": "Open Panel",
+    "openPanelDesc": "Show clipboard history",
+    "panelShortcuts": "Panel Shortcuts",
+    "navigate": "Navigate",
+    "quickSelect": "Quick select",
+    "paste": "Paste",
+    "search": "Search",
+    "pin": "Pin",
+    "secret": "Secret",
+    "secretMode": "Secret mode",
+    "normalMode": "Normal mode"
+  },
+  "secret": {
+    "title": "Secret Mode",
+    "sessionTimeout": "Session Timeout",
+    "sessionTimeoutDesc": "Time before re-authentication required",
+    "autoDetectApps": "Auto-detect Apps",
+    "autoDetectAppsDesc": "Content copied from these apps will be marked as secret",
+    "noApps": "No apps configured",
+    "addApp": "App name..."
+  },
+  "language": {
+    "title": "Language",
+    "description": "Select app display language",
+    "options": {
+      "system": "Follow system language",
+      "ja": "日本語",
+      "en": "English"
+    }
+  },
+  "timeouts": {
+    "1min": "1 min",
+    "5min": "5 min",
+    "15min": "15 min",
+    "30min": "30 min",
+    "1hour": "1 hour"
+  },
+  "polling": {
+    "0.5s": "0.5s",
+    "1s": "1s",
+    "2s": "2s"
+  }
+}

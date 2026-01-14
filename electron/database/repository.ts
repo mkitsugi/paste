@@ -38,6 +38,7 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   secretModeSessionTimeout: number;
   secretModeAutoDetectApps: string[];
+  language: 'system' | 'ja' | 'en';
 }
 
 // DBの行からClipboardItemへの変換
@@ -329,6 +330,7 @@ export const settingsRepository = {
     theme: 'system' as const,
     secretModeSessionTimeout: 300000, // 5分
     secretModeAutoDetectApps: ['1Password', 'Bitwarden', 'LastPass', 'Dashlane', 'KeePassXC'],
+    language: 'system' as const,
   },
 
   // 設定を取得
@@ -364,6 +366,9 @@ export const settingsRepository = {
           } catch {
             settings.secretModeAutoDetectApps = this.defaults.secretModeAutoDetectApps;
           }
+          break;
+        case 'language':
+          settings.language = row.value as Settings['language'];
           break;
       }
     }
@@ -406,6 +411,9 @@ export const settingsRepository = {
     }
     if (updates.secretModeAutoDetectApps !== undefined) {
       entries.push(['secretModeAutoDetectApps', JSON.stringify(updates.secretModeAutoDetectApps)]);
+    }
+    if (updates.language !== undefined) {
+      entries.push(['language', updates.language]);
     }
 
     updateMany(entries);

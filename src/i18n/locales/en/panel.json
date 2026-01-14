@@ -1,0 +1,17 @@
+{
+  "search": {
+    "placeholder": "Search clipboard...",
+    "showAll": "Show all",
+    "showPinnedOnly": "Show pinned only"
+  },
+  "empty": {
+    "noHistory": "No clipboard history"
+  },
+  "card": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "markSecret": "Mark as Secret",
+    "removeSecret": "Remove from Secret",
+    "delete": "Delete"
+  }
+}

@@ -1,4 +1,5 @@
 import { useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Search, X, Pin } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -24,7 +25,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(
     {
       value,
       onChange,
-      placeholder = 'Search clipboard...',
+      placeholder,
       autoFocus = false,
       className,
       showPinnedOnly = false,
@@ -33,7 +34,9 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(
     },
     ref
   ) {
+    const { t } = useTranslation('panel')
     const inputRef = useRef<HTMLInputElement>(null)
+    const resolvedPlaceholder = placeholder ?? t('search.placeholder')
 
     useImperativeHandle(ref, () => ({
       focus: () => inputRef.current?.focus(),
@@ -60,7 +63,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(
             type="text"
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            placeholder={placeholder}
+            placeholder={resolvedPlaceholder}
             className="pl-9 pr-9 bg-muted/50 border-border/50 focus:border-primary rounded-xl smooth-corners"
           />
           {value && (
@@ -82,7 +85,7 @@ export const SearchBar = forwardRef<SearchBarRef, SearchBarProps>(
                 : 'bg-muted/75 text-rose-400 hover:text-foreground hover:bg-muted',
               pinFilterHasFocus && 'ring-2 ring-rose-600/50'
             )}
-            title={showPinnedOnly ? 'すべて表示' : 'ピン留めのみ表示'}
+            title={showPinnedOnly ? t('search.showAll') : t('search.showPinnedOnly')}
           >
             <Pin
               className={cn(

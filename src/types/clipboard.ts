@@ -34,4 +34,5 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   secretModeSessionTimeout: number;
   secretModeAutoDetectApps: string[];
+  language: 'system' | 'ja' | 'en';
 }

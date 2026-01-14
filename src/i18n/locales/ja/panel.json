@@ -1,0 +1,17 @@
+{
+  "search": {
+    "placeholder": "クリップボードを検索...",
+    "showAll": "すべて表示",
+    "showPinnedOnly": "ピン留めのみ表示"
+  },
+  "empty": {
+    "noHistory": "履歴がありません"
+  },
+  "card": {
+    "pin": "ピン留め",
+    "unpin": "ピン解除",
+    "markSecret": "シークレットにする",
+    "removeSecret": "シークレット解除",
+    "delete": "削除"
+  }
+}

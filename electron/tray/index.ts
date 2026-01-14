@@ -1,4 +1,5 @@
 import { Tray, Menu, nativeImage, app } from 'electron';
+import { t } from '../i18n/index';
 
 let tray: Tray | null = null;
 
@@ -7,8 +8,31 @@ interface TrayOptions {
   onShowSettings: () => void;
 }
 
-export function createTray(options: TrayOptions): Tray {
+function buildContextMenu(options: TrayOptions): Menu {
   const { onShowPanel, onShowSettings } = options;
+  return Menu.buildFromTemplate([
+    {
+      label: t('tray.showClipboard'),
+      accelerator: 'CommandOrControl+Shift+V',
+      click: onShowPanel,
+    },
+    { type: 'separator' },
+    {
+      label: t('tray.settings'),
+      accelerator: 'CommandOrControl+,',
+      click: onShowSettings,
+    },
+    { type: 'separator' },
+    {
+      label: t('tray.quit'),
+      accelerator: 'CommandOrControl+Q',
+      click: () => app.quit(),
+    },
+  ]);
+}
+
+export function createTray(options: TrayOptions): Tray {
+  const { onShowPanel } = options;
 
   console.log('[Tray] Creating tray icon...');
 
@@ -21,34 +45,22 @@ export function createTray(options: TrayOptions): Tray {
 
   tray = new Tray(icon);
   console.log('[Tray] Tray created successfully');
-  tray.setToolTip('Pastit - Clipboard Manager');
+  tray.setToolTip(t('tray.tooltip'));
 
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: 'Show Clipboard',
-      accelerator: 'CommandOrControl+Shift+V',
-      click: onShowPanel,
-    },
-    { type: 'separator' },
-    {
-      label: 'Settings...',
-      accelerator: 'CommandOrControl+,',
-      click: onShowSettings,
-    },
-    { type: 'separator' },
-    {
-      label: 'Quit Pastit',
-      accelerator: 'CommandOrControl+Q',
-      click: () => app.quit(),
-    },
-  ]);
-
+  const contextMenu = buildContextMenu(options);
   tray.setContextMenu(contextMenu);
 
   // トレイアイコンクリックでパネル表示
   tray.on('click', onShowPanel);
 
   return tray;
+}
+
+export function rebuildTrayMenu(options: TrayOptions): void {
+  if (!tray) return;
+  tray.setToolTip(t('tray.tooltip'));
+  const contextMenu = buildContextMenu(options);
+  tray.setContextMenu(contextMenu);
 }
 
 export function destroyTray(): void {
