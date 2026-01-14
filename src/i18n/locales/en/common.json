@@ -8,10 +8,13 @@
   "contentType": {
     "text": "Text",
     "link": "Link",
-    "file": "File"
+    "file": "File",
+    "code": "Code"
   },
   "characters": "{{count}} chars",
+  "lines": "lines",
   "loading": "Loading...",
   "empty": "(empty)",
-  "noTitle": "No title"
+  "noTitle": "No title",
+  "copied": "Copied!"
 }

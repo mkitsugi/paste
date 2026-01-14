@@ -11,7 +11,7 @@ import { registerShortcut, unregisterAllShortcuts, updateShortcut, unregisterPan
 import { clipboardMonitor } from './clipboard/monitor';
 import { createTray, destroyTray, rebuildTrayMenu } from './tray/index';
 import { initSettingsWindow, showSettingsWindow } from './window/settings';
-import { pasteItemById } from './clipboard/paste';
+import { pasteItemById, copyToClipboard } from './clipboard/paste';
 import { initMainI18n, t, changeLanguage } from './i18n/index';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +68,17 @@ function setupIpcHandlers() {
     // 少し待ってからペースト（パネルが閉じるのを待つ）
     await new Promise(resolve => setTimeout(resolve, 100));
     return pasteItemById(args.id);
+  });
+
+  // コピー実行（パネルを閉じずにクリップボードにコピーのみ）
+  ipcMain.handle('clipboard:copy', (_, args: { id: string }) => {
+    const item = clipboardRepository.getById(args.id);
+    if (!item) {
+      return false;
+    }
+    copyToClipboard(item);
+    clipboardRepository.updateLastUsed(args.id);
+    return true;
   });
 
   // アイテム削除
@@ -479,6 +490,7 @@ if (!gotTheLock) {
     // OGP情報を取得するIPC
     type OgpData = { image: string | null; title: string | null };
     const ogpCache = new Map<string, OgpData>();
+    const pendingRequests = new Map<string, Promise<OgpData>>(); // 進行中のリクエストを追跡
     ipcMain.handle('ogp:get-data', async (_, args: { url: string }): Promise<OgpData> => {
       const { url } = args;
       const emptyResult: OgpData = { image: null, title: null };
@@ -489,54 +501,71 @@ if (!gotTheLock) {
         return ogpCache.get(url) ?? emptyResult;
       }
 
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2000); // 2秒タイムアウト（5秒は長すぎて重くなる）
+      // 進行中のリクエストがあれば、それを待つ（重複リクエスト防止）
+      if (pendingRequests.has(url)) {
+        return pendingRequests.get(url) ?? emptyResult;
+      }
 
-        const response = await fetch(url, {
-          signal: controller.signal,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-          },
-        });
-        clearTimeout(timeoutId);
+      const fetchOgp = async (): Promise<OgpData> => {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 2000); // 2秒タイムアウト（5秒は長すぎて重くなる）
 
-        if (!response.ok) {
+          const response = await fetch(url, {
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+            },
+          });
+          clearTimeout(timeoutId);
+
+          if (!response.ok) {
+            ogpCache.set(url, emptyResult);
+            return emptyResult;
+          }
+
+          const html = await response.text();
+
+          // og:image を抽出
+          const ogImageMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
+            || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+
+          // og:title を抽出（なければ通常の<title>タグ）
+          const ogTitleMatch = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)
+            || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:title["']/i)
+            || html.match(/<title[^>]*>([^<]+)<\/title>/i);
+
+          let imageUrl: string | null = null;
+          if (ogImageMatch && ogImageMatch[1]) {
+            imageUrl = ogImageMatch[1];
+            // 相対URLを絶対URLに変換
+            if (imageUrl.startsWith('//')) {
+              imageUrl = 'https:' + imageUrl;
+            } else if (imageUrl.startsWith('/')) {
+              const urlObj = new URL(url);
+              imageUrl = urlObj.origin + imageUrl;
+            }
+          }
+
+          const title = ogTitleMatch?.[1]?.trim() ?? null;
+          const result: OgpData = { image: imageUrl, title };
+          ogpCache.set(url, result);
+          return result;
+        } catch (error) {
+          console.error('[ogp:get-data] Failed to fetch OGP:', url, error);
           ogpCache.set(url, emptyResult);
           return emptyResult;
         }
+      };
 
-        const html = await response.text();
+      // リクエストを開始して追跡
+      const promise = fetchOgp();
+      pendingRequests.set(url, promise);
 
-        // og:image を抽出
-        const ogImageMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i)
-          || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
-
-        // og:title を抽出（なければ通常の<title>タグ）
-        const ogTitleMatch = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i)
-          || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:title["']/i)
-          || html.match(/<title[^>]*>([^<]+)<\/title>/i);
-
-        let imageUrl: string | null = null;
-        if (ogImageMatch && ogImageMatch[1]) {
-          imageUrl = ogImageMatch[1];
-          // 相対URLを絶対URLに変換
-          if (imageUrl.startsWith('//')) {
-            imageUrl = 'https:' + imageUrl;
-          } else if (imageUrl.startsWith('/')) {
-            const urlObj = new URL(url);
-            imageUrl = urlObj.origin + imageUrl;
-          }
-        }
-
-        const title = ogTitleMatch?.[1]?.trim() ?? null;
-        const result: OgpData = { image: imageUrl, title };
-        ogpCache.set(url, result);
-        return result;
-      } catch (error) {
-        console.error('[ogp:get-data] Failed to fetch OGP:', url, error);
-        ogpCache.set(url, emptyResult);
-        return emptyResult;
+      try {
+        return await promise;
+      } finally {
+        pendingRequests.delete(url);
       }
     });
 

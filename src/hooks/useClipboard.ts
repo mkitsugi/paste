@@ -15,6 +15,8 @@ const ipc = {
     window.ipcRenderer.invoke('clipboard:search-secret', { query }),
   paste: (id: string) =>
     window.ipcRenderer.invoke('clipboard:paste', { id }),
+  copy: (id: string) =>
+    window.ipcRenderer.invoke('clipboard:copy', { id }),
   delete: (id: string) =>
     window.ipcRenderer.invoke('clipboard:delete', { id }),
   togglePin: (id: string) =>
@@ -148,6 +150,17 @@ export function useClipboard() {
       await paste(item.id);
     }
   }, [filteredItems, filteredSecretItems, selectedIndex, paste, isSecretMode]);
+
+  // 選択中のアイテムをコピー（パネルを閉じずにクリップボードにコピー）
+  const copySelected = useCallback(async (): Promise<string | null> => {
+    const currentItems = isSecretMode ? filteredSecretItems : filteredItems;
+    const item = currentItems[selectedIndex];
+    if (item) {
+      const success = await ipc.copy(item.id);
+      return success ? item.id : null;
+    }
+    return null;
+  }, [filteredItems, filteredSecretItems, selectedIndex, isSecretMode]);
 
   // 削除
   const deleteItem = useCallback(async (id: string) => {
@@ -311,6 +324,7 @@ export function useClipboard() {
     // アクション
     paste,
     pasteSelected,
+    copySelected,
     deleteItem,
     togglePin,
     clearHistory,

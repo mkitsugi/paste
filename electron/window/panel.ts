@@ -41,6 +41,7 @@ const PANEL_KEYCODES = new Set<number>([
   // パネル操作用キー
   UiohookKey.P, // ピン留め
   UiohookKey.S, // シークレット
+  UiohookKey.Space, // コピー
   // グローバルショートカット (F1がデフォルト)
   UiohookKey.F1,
   UiohookKey.F2,
@@ -71,6 +72,15 @@ function isPanelShortcutKey(event: UiohookKeyboardEvent): boolean {
 const handleGlobalKey = (event: UiohookKeyboardEvent): void => {
   if (!inputHookListening) return
   if (!panelWindow || panelWindow.isDestroyed() || !panelWindow.isVisible()) return
+
+  // 任意のキーが押された時、Cmdキー（Meta/Ctrl）の状態をReactアプリに送信
+  const isCmdPressed = event.metaKey || event.ctrlKey
+  try {
+    panelWindow.webContents.send('cmd-state-changed', isCmdPressed)
+  } catch {
+    // ウィンドウが閉じられた場合は無視
+  }
+
   if (panelWindow.isFocused() || panelWindow.webContents.isFocused()) return
   if (isPanelShortcutKey(event)) return
   if (onBlurCallback) {
@@ -95,11 +105,26 @@ const handleGlobalMouse = (event: UiohookMouseEvent): void => {
   }
 }
 
+// keyupハンドラを追加（Cmdキーの解放を検知）
+const handleGlobalKeyUp = (event: UiohookKeyboardEvent): void => {
+  if (!inputHookListening) return
+  if (!panelWindow || panelWindow.isDestroyed() || !panelWindow.isVisible()) return
+
+  // 任意のキーが離された時、Cmdキー（Meta/Ctrl）の状態をReactアプリに送信
+  const isCmdPressed = event.metaKey || event.ctrlKey
+  try {
+    panelWindow.webContents.send('cmd-state-changed', isCmdPressed)
+  } catch {
+    // ウィンドウが閉じられた場合は無視
+  }
+}
+
 function ensureInputHookStarted(): void {
   if (inputHookStarted) return
 
   try {
     uIOhook.on('keydown', handleGlobalKey)
+    uIOhook.on('keyup', handleGlobalKeyUp)
     uIOhook.on('mousedown', handleGlobalMouse)
     uIOhook.start()
     inputHookStarted = true
@@ -179,12 +204,13 @@ export function createPanelWindow(config: PanelConfig): BrowserWindow {
   // URLをロード
   if (config.devServerUrl) {
     panelWindow.loadURL(config.devServerUrl)
-    // DevToolsを開く（環境変数 OPEN_DEVTOOLS=1 で有効化）
-    if (process.env.OPEN_DEVTOOLS === '1') {
-      panelWindow.webContents.openDevTools({ mode: 'detach' })
-    }
   } else {
     panelWindow.loadFile(path.join(config.rendererDist, 'index.html'))
+  }
+
+  // DevToolsを開く（環境変数 OPEN_DEVTOOLS=1 で有効化）
+  if (process.env.OPEN_DEVTOOLS === '1') {
+    panelWindow.webContents.openDevTools({ mode: 'detach' })
   }
 
   // Liquid Glass効果を適用（ウィンドウ表示時）

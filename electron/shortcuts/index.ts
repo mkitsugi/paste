@@ -28,6 +28,7 @@ const PANEL_SHORTCUTS = {
   search: 'CommandOrControl+F',
   pin: 'p',
   secret: 's',
+  copy: 'Space',
   openUrl: 'CommandOrControl+Return',
   closeOnOtherApp: [] as string[],
 };
@@ -137,6 +138,11 @@ function registerPanelShortcuts(): void {
     safeSend(panel, 'shortcut:secret');
   });
 
+  // Space (コピー)
+  globalShortcut.register(PANEL_SHORTCUTS.copy, () => {
+    safeSend(panel, 'shortcut:copy');
+  });
+
   // Cmd+Enter (URLをブラウザで開く)
   globalShortcut.register(PANEL_SHORTCUTS.openUrl, () => {
     safeSend(panel, 'shortcut:open-url');
@@ -165,6 +171,7 @@ export function unregisterPanelShortcuts(): void {
   globalShortcut.unregister(PANEL_SHORTCUTS.search);
   globalShortcut.unregister(PANEL_SHORTCUTS.pin);
   globalShortcut.unregister(PANEL_SHORTCUTS.secret);
+  globalShortcut.unregister(PANEL_SHORTCUTS.copy);
   globalShortcut.unregister(PANEL_SHORTCUTS.openUrl);
   PANEL_SHORTCUTS.closeOnOtherApp.forEach((shortcut) => {
     globalShortcut.unregister(shortcut);

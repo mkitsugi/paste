@@ -12,6 +12,8 @@ export function ClipboardPanel() {
   const searchBarRef = useRef<SearchBarRef>(null)
   const appFilterRef = useRef<AppFilterRef>(null)
   const [focusArea, setFocusArea] = useState<FocusArea>('cards')
+  const [isCmdPressed, setIsCmdPressed] = useState(false)
+  const [copiedItemId, setCopiedItemId] = useState<string | null>(null)
 
   const {
     items,
@@ -33,6 +35,7 @@ export function ClipboardPanel() {
     toggleShowPinnedOnly,
     paste,
     pasteSelected,
+    copySelected,
     togglePin,
     deleteItem,
     closePanel,
@@ -142,12 +145,23 @@ export function ClipboardPanel() {
     setFocusArea('cards')
   }, [exitSecretMode])
 
+  // コピー処理（オーバーレイ表示付き）
+  const handleCopySelected = useCallback(async () => {
+    const copiedId = await copySelected()
+    if (copiedId) {
+      setCopiedItemId(copiedId)
+      // 1.5秒後にオーバーレイを非表示
+      setTimeout(() => setCopiedItemId(null), 1500)
+    }
+  }, [copySelected])
+
   // 関数の最新参照を保持するref
   const handlersRef = useRef({
     handleNumber,
     selectPrevious,
     selectNext,
     pasteSelected,
+    copySelected: handleCopySelected,
     handleSearch,
     focusSearch: handleSearch,
     focusCards,
@@ -177,6 +191,7 @@ export function ClipboardPanel() {
       selectPrevious,
       selectNext,
       pasteSelected,
+      copySelected: handleCopySelected,
       handleSearch,
       focusSearch: handleSearch,
       focusCards,
@@ -349,17 +364,46 @@ export function ClipboardPanel() {
       }
     }
 
+    // Spaceキーでコピー
+    const handleShortcutCopy = () => {
+      const currentFocusArea = handlersRef.current.getFocusArea()
+      if (currentFocusArea === 'cards' || currentFocusArea === 'secretMode') {
+        handlersRef.current.copySelected()
+      }
+    }
+
     // パネル表示時にフォーカスをカードに初期化
     const handlePanelShown = () => {
       handlersRef.current.focusCards()
     }
 
-    // ウィンドウ内でのCmd+F/Ctrl+Fをキャッチ
+    // uIOhookからのCmdキー状態変更を受信
+    const handleCmdStateChanged = (_event: any, isCmdPressed: boolean) => {
+      setIsCmdPressed(isCmdPressed)
+    }
+
+    // ウィンドウ内でのCmd+F/Ctrl+Fをキャッチ、Cmdキー状態も追跡
     const handleKeyDown = (e: KeyboardEvent) => {
+      // すべてのkeydownイベントでCmd/Ctrlキーの状態をチェック
+      const cmdState = e.metaKey || e.ctrlKey
+      setIsCmdPressed(cmdState)
+
       if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
         e.preventDefault()
         handlersRef.current.handleSearch()
       }
+    }
+
+    // Cmdキーの解放を検知
+    const handleKeyUp = (e: KeyboardEvent) => {
+      // すべてのkeyupイベントでCmd/Ctrlキーの状態をチェック
+      const cmdState = e.metaKey || e.ctrlKey
+      setIsCmdPressed(cmdState)
+    }
+
+    // ウィンドウがフォーカスを失った時にCmdキー状態をリセット
+    const handleBlur = () => {
+      setIsCmdPressed(false)
     }
 
     // pキーでピン留め（グローバルショートカットからのIPC）
@@ -375,7 +419,10 @@ export function ClipboardPanel() {
     }
 
     window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', handleBlur)
     window.ipcRenderer.on('panel:shown', handlePanelShown)
+    window.ipcRenderer.on('cmd-state-changed', handleCmdStateChanged)
     window.ipcRenderer.on('shortcut:number', handleShortcutNumber)
     window.ipcRenderer.on('shortcut:navigate', handleShortcutNavigate)
     window.ipcRenderer.on('shortcut:enter', handleShortcutEnter)
@@ -384,10 +431,14 @@ export function ClipboardPanel() {
     window.ipcRenderer.on('shortcut:pin', handleShortcutPin)
     window.ipcRenderer.on('shortcut:open-url', handleShortcutOpenUrl)
     window.ipcRenderer.on('shortcut:secret', handleShortcutSecret)
+    window.ipcRenderer.on('shortcut:copy', handleShortcutCopy)
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', handleBlur)
       window.ipcRenderer.off('panel:shown', handlePanelShown)
+      window.ipcRenderer.off('cmd-state-changed', handleCmdStateChanged)
       window.ipcRenderer.off('shortcut:number', handleShortcutNumber)
       window.ipcRenderer.off('shortcut:navigate', handleShortcutNavigate)
       window.ipcRenderer.off('shortcut:enter', handleShortcutEnter)
@@ -396,6 +447,7 @@ export function ClipboardPanel() {
       window.ipcRenderer.off('shortcut:pin', handleShortcutPin)
       window.ipcRenderer.off('shortcut:open-url', handleShortcutOpenUrl)
       window.ipcRenderer.off('shortcut:secret', handleShortcutSecret)
+      window.ipcRenderer.off('shortcut:copy', handleShortcutCopy)
       listenersRegistered.current = false
     }
   }, []) // 空の依存配列で一度だけ実行
@@ -476,6 +528,8 @@ export function ClipboardPanel() {
                 onToggleSecret={toggleSecret}
                 onDelete={deleteItem}
                 hasFocus={focusArea === 'cards'}
+                isCmdPressed={isCmdPressed}
+                copiedItemId={copiedItemId}
               />
             </div>
             {/* シークレットモード */}
@@ -496,6 +550,8 @@ export function ClipboardPanel() {
                 onToggleSecret={toggleSecret}
                 onDelete={deleteItem}
                 hasFocus={focusArea === 'secretMode'}
+                isCmdPressed={isCmdPressed}
+                copiedItemId={copiedItemId}
               />
             </div>
           </>

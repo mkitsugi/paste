@@ -13,6 +13,8 @@ interface CardListProps {
   onToggleSecret?: (id: string) => void
   onDelete: (id: string) => void
   hasFocus?: boolean
+  isCmdPressed?: boolean
+  copiedItemId?: string | null
 }
 
 // カードの幅（w-58 = 232px）+ gap（16px）
@@ -30,6 +32,8 @@ export function CardList({
   onToggleSecret,
   onDelete,
   hasFocus = true,
+  isCmdPressed = false,
+  copiedItemId = null,
 }: CardListProps) {
   const { t } = useTranslation('panel')
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -97,6 +101,8 @@ export function CardList({
                   onToggleSecret ? () => onToggleSecret(item.id) : undefined
                 }
                 onDelete={() => onDelete(item.id)}
+                isCmdPressed={isCmdPressed}
+                isCopied={copiedItemId === item.id}
               />
             </div>
           )
